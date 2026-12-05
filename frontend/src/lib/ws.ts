@@ -1,5 +1,6 @@
 // frontend/src/lib/ws.ts
 import { useEffect, useRef, useState } from "react";
+import { WS_BASE } from "./api";
 
 export interface WsEvent<T = any> {
     seq: number;
@@ -30,7 +31,7 @@ export function useEvents(
         let stopped = false;
         let delayMs = 1000;
 
-        const wsBase = import.meta.env.VITE_WS_BASE || "ws://localhost:8001";
+        const wsBase = WS_BASE;
 
         const connect = () => {
             if (stopped) return;

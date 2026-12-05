@@ -8,8 +8,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import cache, db
-from .config import ROOT, settings
+from . import cache, db, migrate
+from .config import ROOT, production_problems, settings
 from .engine.deps import PgDeps
 from .api import agent, agent_ui, auth, buyer, clusters, ops, ws
 from .services import bidding, jobs, sweeper
@@ -45,7 +45,14 @@ async def _warm_prompts() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    problems = production_problems()
+    if problems:
+        # refuse to run a production server on example secrets; uvicorn reports this and exits
+        raise RuntimeError("Production start refused (DEMO_MODE=0): " + "; ".join(problems)
+                           + ". Set real values in .env, or DEMO_MODE=1 for a demo.")
     pool = await db.connect()
+    async with pool.acquire() as conn:
+        await migrate.apply(conn)                  # schema changes land before anything reads the tables
     await cache.connect()
     app.state.deps = PgDeps(pool)
     if settings.provider == "exotel" and not settings.public_base_url.startswith("https://"):
@@ -68,7 +75,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Annadata Dhwani", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins(), allow_methods=["*"], allow_headers=["*"])
 app.include_router(sim.router)
 app.include_router(exotel.router)
 app.include_router(ops.router)
@@ -104,12 +111,16 @@ async def audio_mix(name: str):
 @app.get("/demo/sample.jpg", include_in_schema=False)
 async def demo_sample_photo():
     """A real grain-sample photo for the demo board's "Agent verifies sample" button (there is no camera on that page)."""
+    if not settings.demo_mode:
+        raise HTTPException(404, {"error": "NOT_FOUND"})
     return FileResponse(Path(__file__).parent / "static" / "sample_grain.jpg", media_type="image/jpeg")
 
 
 @app.get("/demo", include_in_schema=False)
 async def demo_board():
     """One-page live board for judges: clusters, bids, deals and the event feed. Stopgap until the real UIs merge."""
+    if not settings.demo_mode:
+        raise HTTPException(404, {"error": "NOT_FOUND"})
     return FileResponse(Path(__file__).parent / "static" / "demo.html", media_type="text/html")
 
 

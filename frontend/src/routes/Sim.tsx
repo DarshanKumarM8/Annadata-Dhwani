@@ -16,6 +16,7 @@
 
 import React, { useState } from "react";
 import { Phone } from "../components/sim/Phone";
+import { API_BASE, WS_BASE } from "../lib/api";
 
 // ---------------------------------------------------------------------------
 // Seeded demo farmer data (edit these to match db/002_reference.sql seeds)
@@ -176,10 +177,10 @@ export const Sim: React.FC = () => {
       {/* Footer notes */}
       <div className="mt-8 text-xs text-gray-600 text-center space-y-1">
         <p>
-          WebSocket: <code className="text-gray-500">{import.meta.env.VITE_WS_BASE ?? "ws://localhost:8001"}/tel/sim/ws?phone=…</code>
+          WebSocket: <code className="text-gray-500">{WS_BASE}/tel/sim/ws?phone=…</code>
         </p>
         <p>
-          Audio base: <code className="text-gray-500">{import.meta.env.VITE_API_BASE ?? "http://localhost:8001"}</code>
+          Audio base: <code className="text-gray-500">{API_BASE}</code>
         </p>
         <p className="text-gray-700">Log colour: <span className="text-cyan-400">cyan = sent</span> · <span className="text-yellow-300">yellow = received</span> · <span className="text-gray-500">grey = info</span></p>
       </div>

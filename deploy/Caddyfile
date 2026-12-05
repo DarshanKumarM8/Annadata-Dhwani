@@ -1,0 +1,33 @@
+# One address for everything. SITE_ADDRESS (from .env):
+#   annadata.duckdns.org   real server: Caddy gets and renews a free Let's Encrypt certificate by itself
+#   :80                    laptop fallback behind ngrok (ngrok does HTTPS)
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), geolocation=(self), microphone=()"
+		-Server
+	}
+
+	# backend: REST API, WebSockets (upgrade is automatic), Exotel webhooks, prompt audio, photos, health, demo board
+	@backend path /api/* /ws /ws/* /tel/* /audio/* /media/* /health /demo /demo/*
+	handle @backend {
+		request_body {
+			max_size 12MB
+		}
+		reverse_proxy api:8000
+	}
+
+	# everything else is the React app; unknown paths fall back to index.html for client-side routes
+	handle {
+		root * /srv/www
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+}

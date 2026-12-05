@@ -13,6 +13,7 @@ import { STATUS_COLORS, formatCountdown } from "./ClusterList";
 import { BidForm } from "./BidForm";
 import { ConfirmProgress } from "./ConfirmProgress";
 import { DealCard } from "./DealCard";
+import { API_BASE } from "../../lib/api";
 
 interface ClusterDetailProps {
     detail: ClusterDetailData | null;
@@ -60,7 +61,7 @@ export const ClusterDetail: React.FC<ClusterDetailProps> = ({
     onDealStatusChange,
 }) => {
     const [nowMs, setNowMs] = useState<number>(() => Date.now());
-    const apiBase = import.meta.env.VITE_API_BASE || "http://localhost:8001";
+    const apiBase = API_BASE;
 
     useEffect(() => {
         const timer = setInterval(() => setNowMs(Date.now()), 1000);

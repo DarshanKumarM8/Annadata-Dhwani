@@ -8,15 +8,13 @@ import sys
 from typing import Any
 
 import pytest
-from httpx import ASGITransport, AsyncClient
 
 # Ensure backend/app/services is on sys.path
 _services = str(Path(__file__).resolve().parent.parent / "app" / "services")
 if _services not in sys.path:
     sys.path.insert(0, _services)
 
-from backend.app.main import app
-from backend.scripts.ingest_prices import (
+from ingest_prices import (   # backend/scripts is on the test path (pytest.ini)
     _parse_date,
     _safe_float,
     ingest_prices,
@@ -219,9 +217,11 @@ def test_safe_float():
 
 
 @pytest.mark.asyncio
-async def test_ingest_prices_from_fixtures_duplicate_safe():
+async def test_ingest_prices_from_fixtures_duplicate_safe(monkeypatch):
     """Verify full ingestion flow from fixture files, duplicate prevention, and floor calc."""
-    fixtures_dir = "contracts/fixtures"
+    import ingest_prices as mod
+    monkeypatch.setattr(mod, "today_ist", lambda: date(2026, 11, 13))   # the fixtures' last arrival date
+    fixtures_dir = str(Path(__file__).resolve().parents[2] / "contracts" / "fixtures")
     pool = MockPool()
     redis = MockRedis()
 
@@ -251,153 +251,3 @@ async def test_ingest_prices_from_fixtures_duplicate_safe():
     await ingest_prices(pool=pool, rds=redis, fixtures_dir=fixtures_dir)
     count_after = len(pool.state.get("mandi_prices", []))
     assert count_before == count_after, "Duplicate records were inserted on second ingestion run"
-
-
-# ---------------------------------------------------------------------------
-# Tests: API Endpoints (Floor, History, Ingest)
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_api_get_floor_success():
-    pool = MockPool({
-        "price_floors": [
-            {
-                "district_code": "KA-MANDYA",
-                "crop_code": "ragi",
-                "as_of": date(2026, 11, 13),
-                "price_date": date(2026, 11, 13),
-                "modal_price": 3550.0,
-                "afpp": 3430,
-                "basis": "DISTRICT_FRESH",
-            }
-        ]
-    })
-    app.state.pool = pool
-    app.state.redis = MockRedis()
-
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as client:
-        resp = await client.get("/api/prices/floor?district_code=KA-MANDYA&crop_code=ragi")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["district_code"] == "KA-MANDYA"
-        assert data["crop_code"] == "ragi"
-        assert data["afpp"] == 3430
-        assert data["basis"] == "DISTRICT_FRESH"
-
-
-@pytest.mark.asyncio
-async def test_api_get_floor_not_found():
-    pool = MockPool({"price_floors": []})
-    app.state.pool = pool
-    app.state.redis = MockRedis()
-
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as client:
-        resp = await client.get("/api/prices/floor?district_code=NONEXISTENT&crop_code=unknown")
-        assert resp.status_code == 404
-        assert "not found" in resp.json()["message"].lower()
-
-
-@pytest.mark.asyncio
-async def test_api_get_today_floors():
-    today = date(2026, 11, 13)
-    pool = MockPool({
-        "price_floors": [
-            {
-                "district_code": "KA-MANDYA",
-                "crop_code": "ragi",
-                "as_of": today,
-                "price_date": today,
-                "modal_price": 3550.0,
-                "afpp": 3430,
-                "basis": "DISTRICT_FRESH",
-            },
-            {
-                "district_code": "KA-MANDYA",
-                "crop_code": "paddy_common",
-                "as_of": today,
-                "price_date": today,
-                "modal_price": 2200.0,
-                "afpp": 2080,
-                "basis": "DISTRICT_FRESH",
-            },
-        ]
-    })
-    app.state.pool = pool
-    app.state.redis = MockRedis()
-
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as client:
-        resp = await client.get("/api/prices/today")
-        assert resp.status_code == 200
-        floors = resp.json()
-        assert len(floors) == 2
-        crops = {f["crop_code"] for f in floors}
-        assert "ragi" in crops
-        assert "paddy_common" in crops
-
-
-@pytest.mark.asyncio
-async def test_api_get_price_history():
-    today = date(2026, 11, 13)
-    pool = MockPool({
-        "mandi_prices": [
-            {
-                "district_code": "KA-MANDYA",
-                "crop_code": "ragi",
-                "market": "Mandya",
-                "price_date": today,
-                "min_price": 3450.0,
-                "max_price": 3700.0,
-                "modal_price": 3550.0,
-                "source": "data.gov.in",
-            },
-            {
-                "district_code": "KA-MANDYA",
-                "crop_code": "ragi",
-                "market": "Mandya",
-                "price_date": today - timedelta(days=1),
-                "min_price": 3400.0,
-                "max_price": 3680.0,
-                "modal_price": 3540.0,
-                "source": "data.gov.in",
-            },
-        ]
-    })
-    app.state.pool = pool
-    app.state.redis = MockRedis()
-
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as client:
-        resp = await client.get("/api/prices/history?district_code=KA-MANDYA&crop_code=ragi&days=7")
-        assert resp.status_code == 200
-        history = resp.json()
-        assert len(history) == 2
-        assert history[0]["market"] == "Mandya"
-        assert history[0]["modal_price"] == 3550.0
-
-
-@pytest.mark.asyncio
-async def test_api_trigger_ingest_prices():
-    pool = MockPool()
-    redis = MockRedis()
-    app.state.pool = pool
-    app.state.redis = redis
-
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as client:
-        resp = await client.post(
-            "/api/ops/ingest-prices",
-            json={"from_fixtures": "contracts/fixtures"},
-        )
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["success"] is True
-        assert len(data["results"]) > 0

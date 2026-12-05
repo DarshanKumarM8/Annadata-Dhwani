@@ -47,9 +47,9 @@ cp .env.example .env
 docker compose up -d
 ```
 
-This starts PostGIS on 5432 (schema from `db/001_schema.sql` loads automatically on the first start)
-and Valkey on 6379. To reload the schema from scratch: `docker compose down -v && docker compose up -d`.
-For an existing database, run `psql -d annadata -f db/003_add_english_language.sql` once so English selections can be saved.
+This starts PostGIS on 5432 and Valkey on 6379. The schema lives in `db/migrations/NNN_name.sql`; the backend applies any
+pending migration when it starts (or run `cd backend && python scripts/migrate.py`). Every schema change is a new numbered
+file. To start from an empty database: `docker compose down -v && docker compose up -d`.
 
 ### Backend (from D2)
 
@@ -112,7 +112,9 @@ Tests should not share your dev database (a running server's job worker would cl
 the suite against the separate database:
 ```bash
 docker exec annadata-db-1 psql -U postgres -c "CREATE DATABASE annadata_test"
-docker exec -i annadata-db-1 psql -U postgres -d annadata_test < db/001_schema.sql
+```
+```bash
+cd backend && DATABASE_URL=postgresql://postgres:postgres@localhost:5433/annadata_test python scripts/migrate.py
 ```
 ```bash
 cd backend && DATABASE_URL=postgresql://postgres:postgres@localhost:5433/annadata_test python -m pytest
@@ -142,7 +144,7 @@ Serve the backend to other laptops on the same Wi-Fi with `--host 0.0.0.0` and p
 
 | Path | Owner |
 |---|---|
-| `docker-compose.yml`, `.env.example`, `contracts/`, `mock/`, `db/001_schema.sql`, `backend/app/` (except below), `frontend/src/lib/api.ts`, `frontend/src/App.tsx`, `frontend/src/main.tsx` | Darshan |
+| `docker-compose.yml`, `.env.example`, `contracts/`, `mock/`, `db/migrations/`, `backend/app/` (except below), `frontend/src/lib/api.ts`, `frontend/src/App.tsx`, `frontend/src/main.tsx` | Darshan |
 | `frontend/src/routes/Buyer.tsx`, `frontend/src/components/buyer/`, `frontend/src/lib/ws.ts`, `docs/exotel_setup.md`, `docs/backup_laptop.md` | Nahyan |
 | `frontend/src/routes/Sim.tsx`, `frontend/src/components/sim/`, `backend/app/services/audio.py`, `backend/scripts/prewarm_audio.py`, `backend/prompts.yaml`, `audio/`, `docs/audio_tests.md` | Hitesh |
 | `frontend/src/routes/Agent.tsx`, `frontend/src/routes/Ops.tsx`, `frontend/src/components/agent/`, `frontend/src/components/ops/`, `db/002_reference.sql`, `backend/app/services/pricing.py`, `backend/scripts/ingest_prices.py`, `backend/scripts/seed_demo.py`, `docs/` (deck, demo script) | Anirudh |

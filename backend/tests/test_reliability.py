@@ -3,6 +3,7 @@
 Each test uses its own throw-away farmer, so the dev data and other tests are untouched.
 """
 import asyncio
+import os
 import json
 import random
 import sys
@@ -37,6 +38,8 @@ try:
     STACK_UP = True
 except Exception:
     STACK_UP = False
+    if os.getenv("REQUIRE_STACK") == "1":          # CI: a missing database must fail the run, not skip half of it
+        raise
 
 pytestmark = pytest.mark.skipif(not STACK_UP, reason="docker compose stack (Postgres + Valkey) is not running")
 

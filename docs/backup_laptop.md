@@ -121,8 +121,8 @@ docker compose ps
 ### 3.2 Initialize Database Schema & Reference Data
 Execute `psql` directly inside the PostGIS container to load schemas:
 ```powershell
-# Load DDL schema (PostGIS tables, constraints, events outbox)
-docker exec -i annadata-db-1 psql -U postgres -d annadata < db/001_schema.sql
+# Apply the schema (db/migrations; the backend also does this when it starts)
+cd backend; ..\.venv\Scripts\python.exe scripts\migrate.py; cd ..
 
 # Load Reference data (Mandya/Mysuru mandis, MSP prices, crop varieties)
 docker exec -i annadata-db-1 psql -U postgres -d annadata < db/002_reference.sql

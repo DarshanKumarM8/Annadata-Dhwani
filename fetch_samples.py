@@ -1,6 +1,6 @@
 """Fetch real Agmarknet mandi price samples for Mandya and Mysuru.
 
-Set DATA_GOV_IN_API_KEY in the environment before running this script.
+Set DATA_GOV_KEY (your own data.gov.in key) in the environment before running this script.
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ import httpx
 
 
 API_URL = "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070"
-API_KEY = "579b464db66ec23bdd00000167f01a8cbbfd4b815b8247cdd8fe0063"
 STATE = "Karnataka"
 DISTRICTS = ("Mandya", "Mysuru")
 COMMODITIES = ("Ragi (Finger Millet)", "Paddy(Dhan)(Common)", "Maize")
@@ -65,10 +64,10 @@ def fetch_json(
 
 
 def main() -> int:
-    api_key = os.environ.get("DATA_GOV_IN_API_KEY", API_KEY).strip()
+    api_key = (os.environ.get("DATA_GOV_KEY") or os.environ.get("DATA_GOV_IN_API_KEY") or "").strip()
     if not api_key:
         print(
-            "Set DATA_GOV_IN_API_KEY to your data.gov.in key, then run this script again.",
+            "Set DATA_GOV_KEY to your data.gov.in key, then run this script again.",
             file=sys.stderr,
         )
         return 2

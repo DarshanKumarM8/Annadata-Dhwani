@@ -21,7 +21,7 @@ def mask(phone: str) -> str:
 async def flush_redis(_: dict = admin):
     """Demo failure injection: wipe Valkey. Live calls must carry on from the Postgres checkpoint."""
     if not settings.demo_mode:
-        raise ApiError(403, "DEMO_MODE_ONLY")
+        raise ApiError(404, "NOT_FOUND")   # demo-only: hidden in production
     await cache.redis.flushdb()
     cache.load_scripts()
     return {"ok": True}
@@ -71,7 +71,7 @@ async def close_auction(cid: str, _: dict = admin):
 async def simulate_farmers(cid: str, body: dict | None = None, _: dict = admin):
     """DEMO ONLY: stands in for the farmers' accept/reject calls. Body: {"accept": true, "accepted_lots": 3}."""
     if not settings.demo_mode:
-        raise ApiError(403, "DEMO_MODE_ONLY")
+        raise ApiError(404, "NOT_FOUND")   # demo-only: hidden in production
     body = body or {}
     try:
         return await bidding.simulate_farmers(db.pool, cid, bool(body.get("accept", True)), body.get("accepted_lots"))

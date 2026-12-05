@@ -9,8 +9,7 @@ services:
     ports: ["${DB_PORT:-5432}:5432"]
     volumes:
       - dbdata:/var/lib/postgresql/data
-      # runs only on the first start of an empty volume
-      - ./db/001_schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+      # the schema comes from db/migrations, applied by the backend at start (or backend/scripts/migrate.py)
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d annadata"]
       interval: 5s

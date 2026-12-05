@@ -61,6 +61,31 @@ class Settings:
     # presses a key (documented by Exotel, but not yet proven with our flow): try it with EXOTEL_REPEAT_MENU=2 and read the trace.
     exotel_repeat_menu: int = int(os.getenv("EXOTEL_REPEAT_MENU", "0"))
     verify_radius_m: int = int(os.getenv("VERIFY_RADIUS_M", "500"))
+    # browsers allowed to call the API from another address. Empty: any origin in demo mode, only PUBLIC_BASE_URL in production
+    cors_origins: tuple = tuple(o.strip().rstrip("/") for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip())
+
+    def allowed_origins(self) -> list[str]:
+        if self.cors_origins:
+            return list(self.cors_origins)
+        return ["*"] if self.demo_mode else [self.public_base_url.rstrip("/")]
 
 
 settings = Settings()
+
+EXAMPLE_SECRET = "change-me-32-random-chars"   # the value in .env.example
+
+
+def production_problems(s: Settings | None = None) -> list[str]:
+    """Why this server must not start in production (DEMO_MODE=0). Empty in demo mode or when the secrets are real."""
+    s = s or settings
+    if s.demo_mode:
+        return []
+    out = []
+    for name, value in (("JWT_SECRET", s.jwt_secret), ("WEBHOOK_SECRET", s.webhook_secret)):
+        if value == EXAMPLE_SECRET or "change-me" in value:
+            out.append(f"{name} is still the example value from .env.example")
+        elif len(value) < 32:
+            out.append(f"{name} is shorter than 32 characters")
+    if os.getenv("SEED_PASSWORD", "") == "change-me":
+        out.append("SEED_PASSWORD is still 'change-me'")
+    return out

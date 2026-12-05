@@ -3,8 +3,10 @@
 // Adds "Authorization: Bearer <token>" from localStorage "token".
 // On non-2xx it throws ApiError with .status and .body (parsed JSON such as {"error":"CODE", ...}).
 
-export const API_BASE: string = import.meta.env.VITE_API_BASE ?? "http://localhost:8001";
-export const WS_BASE: string = import.meta.env.VITE_WS_BASE ?? "ws://localhost:8001";
+// Unset (the production build behind Caddy): the API is on the same address as the page.
+export const API_BASE: string = import.meta.env.VITE_API_BASE || window.location.origin;
+export const WS_BASE: string =
+  import.meta.env.VITE_WS_BASE || `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}`;
 
 export class ApiError extends Error {
   status: number;

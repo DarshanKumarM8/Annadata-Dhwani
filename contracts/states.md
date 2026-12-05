@@ -5,7 +5,7 @@ Terminal states: `DONE`, `DONE_OFFER`, `HELP`, `BYE`, `NOT_REGISTERED` (Action h
 
 | State | Collect | Keys → next | Timeout |
 |---|---|---|---|
-| `LANG` (first call only) | 1 digit | 1 → kn, 2 → hi, 3 → en → `CONSENT` (needs `db/003_add_english_language.sql` on old databases) | 6 s |
+| `LANG` (first call only) | 1 digit | 1 → kn, 2 → hi, 3 → en → `CONSENT` (older databases get it from migration `002_english_language`) | 6 s |
 | `CONSENT` (first call only) | 1 digit | 1 → `MAIN`/`CROP`; 2 → `BYE` | 8 s |
 | `MAIN` (has a live listing) | 1 digit | 1 → `CROP`; 0 → `HELP` | 6 s |
 | `CROP` | 1 digit | 1–3 → `QTY`; 0 → `HELP`; crop already live → `already_listed` → `MAIN` | 6 s |

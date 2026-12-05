@@ -62,6 +62,10 @@ async def _ring_timeout(phone: str, call_id: str, job_id: str) -> None:
 
 @router.websocket("/tel/sim/ws")
 async def sim_ws(ws: WebSocket, phone: str = "+919800000001"):
+    if not (settings.demo_mode or settings.provider == "sim"):
+        # a simulated phone can act as any farmer's number: never on a server that takes real calls
+        await ws.close(code=1008)
+        return
     deps = ws.app.state.deps
     await ws.accept()
     call_id: str | None = None

@@ -1,5 +1,6 @@
 """D6 integration: call queue, worker, retries and the farmer confirmation round against real Postgres + Valkey."""
 import asyncio
+import json
 import uuid
 
 import asyncpg
@@ -119,6 +120,31 @@ async def test_eight_lots_five_accept_makes_a_deal_of_their_quantity(env):
     assert {r["status"] for r in await job_rows(pool, bid)} == {"DONE"}
     resp = [r["response"] for r in await pool.fetch("SELECT response FROM bid_responses WHERE bid_id = $1::uuid ORDER BY id", bid)]
     assert sorted(resp) == ["ACCEPT"] * 5 + ["REJECT"] * 3
+
+
+async def last_tally(pool, bid_id):
+    """The numbers the buyer's progress box ends on: the newest bid.confirming event of this bid."""
+    p = await pool.fetchval("SELECT payload FROM events WHERE type = 'bid.confirming' AND payload->>'bid_id' = $1 "
+                            "ORDER BY seq DESC LIMIT 1", bid_id)
+    p = p if isinstance(p, dict) else json.loads(p)
+    return p["accepted_qtl"], p["rejected_qtl"], p["pending_qtl"]
+
+
+async def test_the_last_phone_answer_leaves_nothing_pending_on_the_buyers_screen(env):
+    pool, _ = env
+    farmers, cid, bid = await make_round(pool, [5] * 5, min_qty=15)
+    await jobs.tick()
+    assert await last_tally(pool, bid) == (25, 0, 0)
+
+
+async def test_a_round_that_fails_ends_on_the_real_numbers_too(env):
+    pool, line = env
+    farmers, cid, bid = await make_round(pool, [5] * 5, min_qty=20)
+    for p, _ in farmers[2:]:
+        line.modes[p] = "reject"
+    await jobs.tick()
+    assert await pool.fetchval("SELECT status FROM bids WHERE id = $1::uuid", bid) == "FAILED"
+    assert await last_tally(pool, bid) == (10, 15, 0)
 
 
 async def test_only_five_calls_run_at_once(env):

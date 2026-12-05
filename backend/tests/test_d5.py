@@ -156,8 +156,11 @@ def test_full_trade_flow(clean5):
             client.post(f"/api/admin/clusters/{cid}/close-auction", headers=hdr(ta))
             assert client.post(f"/api/admin/clusters/{cid}/simulate-farmers", headers=hdr(ta), json={"accept": True}
                                ).json()["outcome"] == "DEAL"
-            seen1 = [w1.receive_json()["type"] for _ in range(4)]
-            assert seen1 == ["bid.confirming", "cluster.updated", "deal.created", "cluster.updated"]
+            msgs = [w1.receive_json() for _ in range(5)]
+            assert [m["type"] for m in msgs] == ["bid.confirming", "cluster.updated", "bid.confirming", "deal.created",
+                                                 "cluster.updated"]
+            last = msgs[2]["payload"]                                             # the closing tally before the deal
+            assert (last["accepted_qtl"], last["rejected_qtl"], last["pending_qtl"]) == (25, 0, 0)
             assert [w2.receive_json()["type"] for _ in range(2)] == ["cluster.updated", "cluster.updated"]  # no deal data
 
         deal = next(d for d in client.get("/api/deals/mine", headers=hdr(t1)).json()["deals"] if d["cluster_id"] == cid)

@@ -165,6 +165,9 @@ async def resolve_round(pool, bid_id: str, deadline_passed: bool = False) -> str
             await conn.execute("""UPDATE bid_responses SET response = 'NO_ANSWER' WHERE bid_id = $1
                                   AND response = 'PENDING'""", b["id"])
             prog = await _progress(conn, b["id"])
+            # the closing tally (nothing pending), so the buyer's progress box does not stay on the last "waiting" numbers
+            seqs.append(await events.emit(conn, "bid.confirming", {
+                "cluster_id": str(c["id"]), "bid_id": str(b["id"]), "for_buyer": str(b["buyer_id"]), **prog}, "buyer"))
             await jobs.cancel_for_bid(conn, b["id"])                  # stop calling farmers for a settled round
             if Decimal(str(prog["accepted_qtl"])) >= b["min_qty_qtl"] and prog["accepted_qtl"] > 0:
                 outcome = await _make_deal(conn, c, b, prog, seqs)

@@ -153,7 +153,7 @@ export const ClusterDetail: React.FC<ClusterDetailProps> = ({
                             <span className="text-slate-400 font-normal text-sm">No bids yet</span>
                         )}
                     </div>
-                    {detail.bidding_ends_at && (
+                    {detail.status === "BIDDING" && detail.bidding_ends_at && (
                         <div className="text-xs font-mono text-amber-700 mt-0.5">
                             Auction window: <strong>{countdown}</strong>
                         </div>

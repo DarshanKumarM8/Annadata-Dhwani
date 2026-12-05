@@ -57,7 +57,9 @@ export default function Login() {
       <button className="w-full rounded bg-green-800 p-2 text-white">Log in</button>
       {msg && <p className="text-sm">{msg}</p>}
       <p className="text-xs text-stone-500">
-        The mock server accepts any non-empty password. Use admin@demo.test for the ops page.
+        {role === "buyer"
+          ? "Use the password set for this server's accounts. For the Ops page, sign in as admin@demo.test."
+          : "Sign in with your registered agent phone number and PIN."}
       </p>
     </form>
   );

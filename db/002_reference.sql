@@ -90,6 +90,10 @@ ON CONFLICT DO NOTHING;
 INSERT INTO buyers (id, org_name, email, password_hash, status)
 VALUES
     ('00000000-0000-0000-0000-000000000031', 'Mysuru Grain Traders', 'buyer1@demo.test', '<HASH_PW>', 'APPROVED'),
-    ('00000000-0000-0000-0000-000000000032', 'Mandya Agro Foods', 'buyer2@demo.test', '<HASH_PW>', 'APPROVED'),
-    ('00000000-0000-0000-0000-000000000033', 'Admin', 'admin@demo.test', '<HASH_PW>', 'APPROVED')
+    ('00000000-0000-0000-0000-000000000032', 'Mandya Agro Foods', 'buyer2@demo.test', '<HASH_PW>', 'APPROVED')
+ON CONFLICT DO NOTHING;
+
+-- 9. Admin (a separate table since migration 006)
+INSERT INTO admins (id, email, password_hash, name)
+VALUES ('00000000-0000-0000-0000-000000000033', 'admin@demo.test', '<HASH_PW>', 'Admin')
 ON CONFLICT DO NOTHING;

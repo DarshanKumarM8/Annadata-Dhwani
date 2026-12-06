@@ -108,7 +108,8 @@ async def test_cluster_stays_open_below_20_and_turns_ready_at_20(clean):
 
 
 def _login(client, email="buyer1@demo.test"):
-    r = client.post("/api/auth/buyer/login", json={"email": email, "password": PASSWORD})
+    path = "/api/auth/admin/login" if email.startswith("admin@") else "/api/auth/buyer/login"
+    r = client.post(path, json={"email": email, "password": PASSWORD})
     assert r.status_code == 200, r.text
     return r.json()["token"]
 

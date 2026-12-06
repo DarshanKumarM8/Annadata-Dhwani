@@ -33,7 +33,7 @@ cd frontend && cp .env.example .env.local && npm install && npm run dev
 ```
 
 Open http://localhost:5173. Routes: `/buyer` (Nahyan), `/sim` (Hitesh), `/agent` and `/ops` (Anirudh), `/login`.
-The mock accepts any non-empty password; log in as `admin@demo.test` for admin endpoints.
+The mock accepts any non-empty password; log in as `admin@demo.test` on `POST /api/auth/admin/login` for admin endpoints.
 
 Check that the mock behaves (optional): `pip install websockets` then `python mock/smoke_test.py`.
 
@@ -84,7 +84,7 @@ Tests: `cd backend && python -m pytest`. The engine tests need nothing; `test_re
 (Postgres + Valkey) and skips itself when it is not running. Set `SIM_RING_MIN=0.2 SIM_RING_MAX=0.3 SIM_HANGUP_DELAY=0.3` for quicker test calls.
 
 D4 (clusters, events, live feed): `POST /api/auth/buyer/login` (seeded `buyer1@demo.test`, `buyer2@demo.test`,
-`admin@demo.test`, password = `SEED_PASSWORD` in `.env`), `GET /api/clusters?status=OPEN,READY&crop=`, `GET /api/clusters/{id}`
+password = `SEED_PASSWORD` in `.env`; the admin signs in at `POST /api/auth/admin/login` as `admin@demo.test`, same password), `GET /api/clusters?status=OPEN,READY&crop=`, `GET /api/clusters/{id}`
 (all need `Authorization: Bearer <token>`), and the dashboard feed `ws://localhost:8000/ws?token=<jwt>&since=<seq>`.
 A cluster turns READY at 20 quintals and announces one VERIFY task to agents. Events are stored in the `events` table in the
 same transaction as the change, so a reconnecting client with `since` gets what it missed; if it is too far behind, or ahead
@@ -95,7 +95,7 @@ D5 (the trade, end to end): agent login `POST /api/auth/agent/login` (seeded `+9
 `POST /api/agent/clusters/{id}/verification` (multipart; within 500 m, capture under 10 min old; READY becomes BIDDING and starts the
 3-minute demo auction), `POST /api/clusters/{id}/bids` (needs `Idempotency-Key`; each bid beats the best by Rs 10), `GET /api/bids/mine`,
 `GET /api/deals/mine`, `POST /api/deals/{id}/payment-reported`, `POST /api/agent/deals/{id}/payment-confirmed`, triage `claim`/`bridge`.
-Admin (login `admin@demo.test`): `POST /api/admin/clusters/{id}/close-auction`, `GET /api/ops/calls`, `GET /api/ops/dtmf`, the Redis flush.
+Admin (`/admin` console, or `POST /api/auth/admin/login` as `admin@demo.test`): `POST /api/admin/clusters/{id}/close-auction`, `GET /api/ops/calls`, `GET /api/ops/dtmf`, the Redis flush.
 The farmers' accept/reject round is not wired to phone calls yet: in the demo use
 `POST /api/admin/clusters/{id}/simulate-farmers` with `{"accept": true}` (or `{"accepted_lots": 3}`); if nobody answers, the round
 settles at the deadline (3 minutes in demo mode, plus up to 2 more for a farmer still on the phone). Deal created when accepted quantity reaches the bid's minimum; otherwise the bid fails,

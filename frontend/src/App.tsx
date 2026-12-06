@@ -5,6 +5,9 @@ import Buyer from "./routes/Buyer"; // Nahyan
 import Sim from "./routes/Sim"; // Hitesh
 import Agent from "./routes/Agent"; // Anirudh
 import Ops from "./routes/Ops"; // Anirudh
+import Admin from "./routes/Admin";
+import Register from "./routes/Register";
+import Legal from "./routes/Legal";
 import { API_BASE } from "./lib/api";
 
 const links = [
@@ -12,6 +15,7 @@ const links = [
   ["/sim", "Phone simulator"],
   ["/agent", "FPO agent"],
   ["/ops", "Ops"],
+  ["/admin", "Admin"],
   ["/login", "Login"],
 ] as const;
 
@@ -41,9 +45,18 @@ export default function App() {
           <Route path="/sim" element={<Sim />} />
           <Route path="/agent" element={<Agent />} />
           <Route path="/ops" element={<Ops />} />
+          <Route path="/admin" element={<Admin />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/privacy" element={<Legal kind="privacy" />} />
+          <Route path="/terms" element={<Legal kind="terms" />} />
           <Route path="*" element={<p className="p-6">Not found</p>} />
         </Routes>
       </main>
+      <footer className="flex flex-wrap gap-4 border-t bg-stone-100 px-4 py-2 text-xs text-stone-600">
+        <NavLink to="/privacy" className="underline">Privacy</NavLink>
+        <NavLink to="/terms" className="underline">Terms</NavLink>
+        <NavLink to="/register" className="underline">Register as a buyer</NavLink>
+      </footer>
     </div>
   );
 }

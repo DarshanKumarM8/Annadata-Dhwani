@@ -123,3 +123,52 @@ async def verifications(who: dict = Depends(require("agent"))):
     return [{"id": r["id"], "cluster_id": r["cluster_id"], "crop_code": r["crop_code"], "total_qtl": float(r["total_qtl"]),
              "grade": r["grade"], "moisture_pct": float(r["moisture_pct"]) if r["moisture_pct"] is not None else None,
              "notes": None, "photo_url": "/media/v/" + r["photo"], "verified_at": r["created_at"].isoformat()} for r in rows]
+
+
+# ---------------------------------------------------------------- farmers screen (D3.3a): members of the agent's FPO only
+
+@router.get("/farmers")
+async def farmers(q: str = "", who: dict = Depends(require("agent"))):
+    """Name, village and a MASKED phone. The stored ID number is never sent, only whether one is on file."""
+    fpo = await core._fpo(who["sub"])
+    like = f"%{q.strip()}%"
+    rows = await db.pool.fetch("""
+        SELECT f.id::text, f.name, f.village, f.phone, f.id_verification, f.id_verified_at, f.location_source, f.location_accuracy_m,
+               (f.farmer_id_no IS NOT NULL) AS has_id, cp.name AS collection_point
+        FROM farmers f JOIN collection_points cp ON cp.id = f.collection_point_id
+        WHERE f.fpo_id = $1 AND f.status = 'ACTIVE' AND f.deleted_at IS NULL AND ($2 = '%%' OR f.name ILIKE $2 OR f.village ILIKE $2)
+        ORDER BY f.village, f.name LIMIT 200""", fpo, like)
+    return [{"id": r["id"], "name": r["name"], "village": r["village"], "phone_masked": _mask(r["phone"]),
+             "id_verification": r["id_verification"], "id_verified_at": r["id_verified_at"].isoformat() if r["id_verified_at"] else None,
+             "has_id": r["has_id"], "location_source": r["location_source"],
+             "location_accuracy_m": float(r["location_accuracy_m"]) if r["location_accuracy_m"] is not None else None,
+             "collection_point": r["collection_point"]} for r in rows]
+
+
+@router.post("/farmers/{fid}/id-seen")
+async def id_seen(fid: str, body: dict, who: dict = Depends(require("agent"))):
+    """"I have seen the farmer's ID card": the agent types the last 4 digits and they must match the stored number."""
+    from ..services import roster
+    try:
+        return await roster.agent_mark_id_seen(db.pool, who["sub"], fid, str(body.get("last4", "")))
+    except Exception as e:
+        if type(e).__name__ == "DataError":
+            raise ApiError(404, "NOT_FOUND")
+        raise
+
+
+@router.post("/farmers/{fid}/location")
+async def farm_location(fid: str, body: dict, who: dict = Depends(require("agent"))):
+    """Record the farm's GPS position (accuracy 50 m or better, within 5 km of the collection point)."""
+    from ..services import roster
+    try:
+        lat, lon = float(body["lat"]), float(body["lon"])
+        acc = float(body["accuracy_m"])
+    except (KeyError, TypeError, ValueError):
+        raise ApiError(422, "BAD_LOCATION")
+    try:
+        return await roster.agent_record_location(db.pool, who["sub"], fid, lat, lon, acc)
+    except Exception as e:
+        if type(e).__name__ == "DataError":
+            raise ApiError(404, "NOT_FOUND")
+        raise

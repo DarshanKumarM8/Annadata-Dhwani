@@ -69,7 +69,7 @@ export default function Ops(): React.ReactElement {
   const loginAsAdmin = async () => {
     setLoading(true);
     try {
-      const response = await api.post("/api/auth/buyer/login", {
+      const response = await api.post("/api/auth/admin/login", {
         email: adminEmail,
         password: adminPassword,
       });

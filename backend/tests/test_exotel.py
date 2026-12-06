@@ -374,6 +374,6 @@ async def test_every_exotel_request_is_traced_without_the_secret_or_full_numbers
     assert g["note"].startswith("state=LANG") and g["code"] == 200
     blob = json.dumps(rows)
     assert SECRET not in blob and phone not in blob                                # no secret, no full phone number
-    admin = (await http.post("/api/auth/buyer/login", json={"email": "admin@demo.test", "password": PASSWORD})).json()["token"]
+    admin = (await http.post("/api/auth/admin/login", json={"email": "admin@demo.test", "password": PASSWORD})).json()["token"]
     ev = (await http.get("/api/ops/exotel-trace?limit=10", headers={"Authorization": "Bearer " + admin})).json()["events"]
     assert ev[0]["path"] == "status" and len(ev) == 4

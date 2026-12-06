@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { api } from "../lib/api";
 import LiveCamera, { type CaptureMeta } from "../components/agent/LiveCamera";
 import DealsTab, { useDealsFeed } from "../components/agent/DealsTab";
+import FarmersTab from "../components/agent/FarmersTab";
 
 // ---------------------------------------------------------------------------
 // Type Definitions
@@ -145,7 +146,7 @@ export default function AgentApp(): React.ReactElement {
   const [loginError, setLoginError] = useState<string | null>(null);
 
   // --- App Navigation ---
-  const [activeTab, setActiveTab] = useState<"clusters" | "inspect" | "deals" | "history">("clusters");
+  const [activeTab, setActiveTab] = useState<"clusters" | "inspect" | "deals" | "farmers" | "history">("clusters");
 
   // Deals: live list, unread count (changes while another tab is open)
   const dealsFeed = useDealsFeed(activeTab === "deals", token);
@@ -691,6 +692,7 @@ export default function AgentApp(): React.ReactElement {
       {/* Main Content Area */}
       <main className="flex-1 p-4 space-y-4">
         {activeTab === "deals" && <DealsTab {...dealsFeed} />}
+        {activeTab === "farmers" && <FarmersTab />}
 
         {/* TAB 1: CLUSTERS WAITING FOR VERIFICATION */}
         {activeTab === "clusters" && (
@@ -1153,6 +1155,18 @@ export default function AgentApp(): React.ReactElement {
               {dealsFeed.unread}
             </span>
           )}
+        </button>
+
+        <button
+          onClick={() => setActiveTab("farmers")}
+          className={`flex flex-col items-center space-y-1 py-1 px-3 rounded-xl transition-all ${
+            activeTab === "farmers" ? "text-emerald-400 font-semibold" : "text-slate-400 hover:text-slate-200"
+          }`}
+        >
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span className="text-[11px]">Farmers</span>
         </button>
 
         <button

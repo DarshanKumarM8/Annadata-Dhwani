@@ -69,7 +69,8 @@ class Api:
         return r
 
     async def login(self, email, password=PASSWORD):
-        r = await self.call("POST", "/api/auth/buyer/login", json={"email": email, "password": password})
+        r = await self.call("POST", "/api/auth/admin/login" if email.startswith("admin@") else "/api/auth/buyer/login",
+                            json={"email": email, "password": password})
         return r.json()["token"]
 
 

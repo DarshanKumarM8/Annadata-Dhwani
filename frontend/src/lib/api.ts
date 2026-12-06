@@ -65,6 +65,20 @@ export const api = {
       ...extraHeaders,
     }),
   postForm: (path: string, form: FormData) => request("POST", path, form),
+  put: (path: string, json?: unknown) =>
+    request("PUT", path, json === undefined ? undefined : JSON.stringify(json), { "Content-Type": "application/json" }),
+  /** Fetches a file with the sign-in token and saves it (a plain link cannot send the token). */
+  download: async (path: string, filename: string) => {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
 };
 
 /** Absolute URL for a server-relative path such as "/audio/mix/x.wav" or "/media/v/x.jpg". */

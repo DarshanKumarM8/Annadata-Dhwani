@@ -155,7 +155,7 @@ async def run(pool, http, phone: str, price: int, poll_s: float = 30.0, say=prin
 
     # steps 5 and 6: simulator farmers answer for themselves, the auction closes, the server rings the real phone
     async def closer(cid):
-        adm = await http.post("/api/auth/buyer/login", json={"email": "admin@demo.test", "password": os.getenv("SEED_PASSWORD", "")})
+        adm = await http.post("/api/auth/admin/login", json={"email": "admin@demo.test", "password": os.getenv("SEED_PASSWORD", "")})
         r = await http.post(f"/api/admin/clusters/{cid}/close-auction", headers={"Authorization": "Bearer " + adm.json()["token"]})
         say(f"  close-auction -> HTTP {r.status_code} {r.text[:60]}")
     out = await close_for_demo.close_with_simulated_farmers(pool, cl["id"], closer, sim_phones=SIM, accept=True)

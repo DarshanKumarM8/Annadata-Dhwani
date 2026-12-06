@@ -91,7 +91,7 @@ async def main(code: int, base: str, dry: bool, accept: bool) -> int:
 
         async def closer(cid):
             async with httpx.AsyncClient(base_url=base, timeout=30) as h:
-                tok = (await h.post("/api/auth/buyer/login", json={"email": "admin@demo.test", "password": os.getenv("SEED_PASSWORD", "")})).json()["token"]
+                tok = (await h.post("/api/auth/admin/login", json={"email": "admin@demo.test", "password": os.getenv("SEED_PASSWORD", "")})).json()["token"]
                 r = await h.post(f"/api/admin/clusters/{cid}/close-auction", headers={"Authorization": f"Bearer {tok}"})
                 print("close-auction ->", r.status_code, r.text[:80])
 

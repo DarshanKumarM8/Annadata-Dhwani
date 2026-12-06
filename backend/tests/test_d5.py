@@ -42,9 +42,10 @@ def clean5():
 
 
 def login(client, email):
-    r = client.post("/api/auth/buyer/login", json={"email": email, "password": PASSWORD})
+    admin = email.startswith("admin@")
+    r = client.post("/api/auth/admin/login" if admin else "/api/auth/buyer/login", json={"email": email, "password": PASSWORD})
     assert r.status_code == 200, r.text
-    return r.json()["token"], r.json()["buyer"]["id"]
+    return r.json()["token"], r.json()["admin" if admin else "buyer"]["id"]
 
 
 def hdr(tok, key=None):

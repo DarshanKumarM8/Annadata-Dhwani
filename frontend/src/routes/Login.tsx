@@ -1,25 +1,34 @@
-// Owner: Darshan. Minimal login used by every role during development.
+// Owner: Darshan. Sign-in for buyers, FPO agents and platform admins.
 import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { api, setToken, ApiError } from "../lib/api";
 
+type Role = "buyer" | "agent" | "admin";
+const ROLES: [Role, string][] = [["buyer", "Buyer"], ["agent", "FPO agent"], ["admin", "Admin"]];
+
 export default function Login() {
-  const [role, setRole] = useState<"buyer" | "agent">("buyer");
+  const [role, setRole] = useState<Role>("buyer");
   const [id, setId] = useState("buyer1@demo.test");
   const [secret, setSecret] = useState("");
   const [msg, setMsg] = useState("");
+  const nav = useNavigate();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setMsg("");
     try {
       const res =
-        role === "buyer"
-          ? await api.post("/api/auth/buyer/login", { email: id, password: secret })
-          : await api.post("/api/auth/agent/login", { phone: id, pin: secret });
+        role === "agent"
+          ? await api.post("/api/auth/agent/login", { phone: id, pin: secret })
+          : await api.post(role === "admin" ? "/api/auth/admin/login" : "/api/auth/buyer/login", { email: id, password: secret });
       setToken(res.token);
-      setMsg(`Logged in as ${res.buyer?.org_name ?? res.agent?.name}`);
+      if (role === "admin") nav("/admin");
+      else setMsg(`Logged in as ${res.buyer?.org_name ?? res.agent?.name}`);
     } catch (err) {
-      setMsg(err instanceof ApiError ? `Login failed: ${err.body?.error ?? err.status}` : "Network error");
+      if (err instanceof ApiError) {
+        const b = err.body ?? {};
+        setMsg(b.message ?? (b.error === "LOCKED" ? "Too many wrong attempts. Try again in 15 minutes." : `Login failed: ${b.error ?? err.status}`));
+      } else setMsg("Network error");
     }
   }
 
@@ -27,40 +36,29 @@ export default function Login() {
     <form onSubmit={submit} className="mx-auto mt-10 max-w-sm space-y-3 rounded-lg bg-white p-6 shadow">
       <h1 className="text-lg font-semibold">Log in</h1>
       <div className="flex gap-2">
-        {(["buyer", "agent"] as const).map((r) => (
+        {ROLES.map(([r, label]) => (
           <button
             type="button"
             key={r}
             onClick={() => {
               setRole(r);
-              setId(r === "buyer" ? "buyer1@demo.test" : "+919800000101");
+              setId(r === "buyer" ? "buyer1@demo.test" : r === "admin" ? "admin@demo.test" : "+919800000101");
             }}
             className={`rounded px-3 py-1 text-sm ${role === r ? "bg-green-800 text-white" : "bg-stone-200"}`}
           >
-            {r === "buyer" ? "Buyer / admin" : "FPO agent"}
+            {label}
           </button>
         ))}
       </div>
-      <input
-        className="w-full rounded border p-2"
-        value={id}
-        onChange={(e) => setId(e.target.value)}
-        placeholder={role === "buyer" ? "email" : "phone (+91…)"}
-      />
-      <input
-        className="w-full rounded border p-2"
-        type="password"
-        value={secret}
-        onChange={(e) => setSecret(e.target.value)}
-        placeholder={role === "buyer" ? "password" : "PIN"}
-      />
+      <input className="w-full rounded border p-2" value={id} onChange={(e) => setId(e.target.value)} placeholder={role === "agent" ? "phone (+91…)" : "email"} />
+      <input className="w-full rounded border p-2" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={role === "agent" ? "PIN" : "password"} />
       <button className="w-full rounded bg-green-800 p-2 text-white">Log in</button>
-      {msg && <p className="text-sm">{msg}</p>}
-      <p className="text-xs text-stone-500">
-        {role === "buyer"
-          ? "Use the password set for this server's accounts. For the Ops page, sign in as admin@demo.test."
-          : "Sign in with your registered agent phone number and PIN."}
-      </p>
+      {msg && <p className="text-sm" role="alert">{msg}</p>}
+      {role === "buyer" && (
+        <p className="text-sm">
+          New buyer? <Link to="/register" className="text-green-800 underline">Register your organisation</Link>
+        </p>
+      )}
     </form>
   );
 }

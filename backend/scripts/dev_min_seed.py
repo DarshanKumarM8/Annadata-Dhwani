@@ -81,11 +81,12 @@ async def main(floor: int | None, reset: bool) -> None:
             ON CONFLICT (phone) DO UPDATE SET name = EXCLUDED.name, village = EXCLUDED.village""",
                         f"+91980000000{n}", nm, FPO_ID, vill, CP_ID)
     pw = bcrypt.hashpw(os.getenv("SEED_PASSWORD", "change-me").encode(), bcrypt.gensalt(rounds=10)).decode()
-    for email, org in (("buyer1@demo.test", "Mysuru Grain Traders"), ("buyer2@demo.test", "Bengaluru Agro Foods"),
-                       ("admin@demo.test", "Platform Admin")):
+    for email, org in (("buyer1@demo.test", "Mysuru Grain Traders"), ("buyer2@demo.test", "Bengaluru Agro Foods")):
         await c.execute("""INSERT INTO buyers (org_name,email,password_hash,phone,status)
                            VALUES ($1,$2,$3,'+910000000000','APPROVED')
                            ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash""", org, email, pw)
+    await c.execute("""INSERT INTO admins (email, password_hash, name) VALUES ('admin@demo.test', $1, 'Platform Admin')
+                       ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash""", pw)
     pin = bcrypt.hashpw(os.getenv("AGENT_PIN", "1234").encode(), bcrypt.gensalt(rounds=10)).decode()
     # +919800000099 is the original dev agent; ...101 and ...102 are the two demo buttons on the agent screen's login page
     for name, phone in (("Kavya", "+919800000099"), ("Kavya", "+919800000101"), ("Suresh", "+919800000102")):

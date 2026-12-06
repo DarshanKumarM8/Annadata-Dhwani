@@ -77,3 +77,12 @@ $C exec api python backend/scripts/migrate.py
 
 The API runs **one** worker on purpose: the job worker, auction closer, sweeper and WebSocket hub are loops inside the
 API process, and two workers would run each of them twice.
+
+
+## First admin account
+Production has no default admin. After the first start, create one on the server (it asks for the password, 12 characters or more):
+
+```
+docker compose -f docker-compose.prod.yml exec backend python scripts/create_admin.py --email you@example.org --name "Your Name"
+```
+Then sign in at `https://<your-name>.duckdns.org/admin`. Run the same command again to reset that admin's password.

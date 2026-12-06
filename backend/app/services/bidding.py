@@ -47,6 +47,8 @@ async def place_bid(pool, buyer_id: str, cluster_id: str, price, min_qty, key: s
                 return _bid(prior), False
             # lock the row FIRST; reading the best bid in a separate statement sees the committed winner
             # (a join in the locking statement would keep the pre-wait snapshot of the bids row)
+            if await conn.fetchval("SELECT status FROM buyers WHERE id = $1::uuid", buyer_id) != "APPROVED":
+                raise ApiError(403, "BUYER_NOT_APPROVED")
             c = await conn.fetchrow("""SELECT id, status, total_qtl, min_ask, best_bid_id FROM clusters
                                        WHERE id = $1::uuid FOR UPDATE""", cluster_id)
             if c:
@@ -114,6 +116,7 @@ async def close_auction(pool, cluster_id: str) -> str | None:
             await conn.execute("UPDATE clusters SET status = 'NO_BID', version = version + 1, updated_at = now() "
                                "WHERE id = $1", c["id"])
             status = "NO_BID"
+            await clustering.repool_cluster_listings(conn, c["id"], seqs)      # the lots can pool with new ones
         else:
             await conn.execute("UPDATE bids SET status = 'CONFIRMING', confirm_deadline = now() + $2 WHERE id = $1",
                                c["best_bid_id"], timedelta(seconds=settings.confirm_s))
@@ -182,10 +185,14 @@ async def _make_deal(conn, c, b, prog, seqs) -> str:
     gross = qty * b["price_per_qtl"]
     deal = await conn.fetchrow("""
         INSERT INTO deals (cluster_id, bid_id, buyer_id, qty_qtl, price_per_qtl, gross_value, platform_fee, pickup_by)
-        VALUES ($1, $2, $3, $4, $5, $6::numeric, round($6::numeric * $7::numeric, 2), current_date + 3) RETURNING *""",
-                               c["id"], b["id"], b["buyer_id"], qty, b["price_per_qtl"], gross, FEE_RATE)
+        VALUES ($1, $2, $3, $4, $5, $6::numeric, round($6::numeric * $7::numeric, 2), current_date + $8::int) RETURNING *""",
+                               c["id"], b["id"], b["buyer_id"], qty, b["price_per_qtl"], gross, FEE_RATE,
+                               settings.pickup_days)
     await conn.execute("""UPDATE listings SET status = 'ACCEPTED' WHERE id IN
                           (SELECT listing_id FROM bid_responses WHERE bid_id = $1 AND response = 'ACCEPT')""", b["id"])
+    await conn.execute("""INSERT INTO deal_lots (deal_id, listing_id, agreed_qtl)
+                          SELECT $1, l.id, l.qty_qtl FROM bid_responses r JOIN listings l ON l.id = r.listing_id
+                          WHERE r.bid_id = $2 AND r.response = 'ACCEPT'""", deal["id"], b["id"])
     # lots that did not accept go back into the pool for their pickup point
     left = await conn.fetch("SELECT id FROM listings WHERE cluster_id = $1 AND status = 'ACTIVE'", c["id"])
     new_cluster = None
@@ -223,6 +230,7 @@ async def _fail_round(conn, c, b, seqs) -> str:
     else:
         await conn.execute("UPDATE clusters SET status = 'NO_BID', best_bid_id = NULL, version = version + 1, "
                            "updated_at = now() WHERE id = $1", c["id"])
+        await clustering.repool_cluster_listings(conn, c["id"], seqs)
     seqs.append(await events.emit(conn, "bid.failed", {
         "cluster_id": str(c["id"]), "bid_id": str(b["id"]), "for_buyer": str(b["buyer_id"])}, "buyer"))
     seqs.append(await events.emit(conn, "cluster.updated", await views.cluster_view(conn, c["id"])))

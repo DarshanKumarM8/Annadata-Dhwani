@@ -89,3 +89,49 @@ async def commit_listing(pool, s: dict) -> int:
         code = row["code"]
     await events.publish(seqs)                      # after commit
     return code
+
+
+async def repool(conn, collection_point_id, crop: str, listing_ids: list, seqs: list[int], from_cluster=None) -> uuid.UUID | None:
+    """Move these listings into the joinable (OPEN/READY) cluster for the pickup point and crop, creating it if needed.
+    Caller holds lock_key() for the same key. Recomputes both clusters, may make the target READY, and adds the events."""
+    if not listing_ids:
+        return None
+    target = await join_cluster(conn, collection_point_id, crop)
+    await conn.execute("UPDATE listings SET cluster_id = $2 WHERE id = ANY($1::uuid[])", listing_ids, target)
+    if from_cluster is not None and str(from_cluster) != str(target):
+        await recompute_cluster(conn, from_cluster)
+        seqs.append(await events.emit(conn, "cluster.updated", await views.cluster_view(conn, from_cluster)))
+    await recompute_cluster(conn, target)
+    became = await _become_ready(conn, target)
+    seqs.append(await events.emit(conn, "cluster.updated", await views.cluster_view(conn, target)))
+    if became:
+        seqs.append(await events.emit(conn, "task.created", {"kind": "VERIFY", "ref_id": str(target)}, "agent"))
+    return target
+
+
+async def repool_cluster_listings(conn, cluster_id, seqs: list[int]) -> None:
+    """After a cluster ends as NO_BID: its still-active lots move to the current joinable cluster so they can pool with new
+    lots. The old cluster stays as history. Caller holds the cluster row lock and lock_key()."""
+    c = await conn.fetchrow("SELECT collection_point_id, crop_code FROM clusters WHERE id = $1", cluster_id)
+    ids = [r["id"] for r in await conn.fetch("SELECT id FROM listings WHERE cluster_id = $1 AND status = 'ACTIVE'", cluster_id)]
+    await repool(conn, c["collection_point_id"], c["crop_code"], ids, seqs, from_cluster=cluster_id)
+
+
+async def expire_listings(pool) -> dict:
+    """Sweeper pass. ACTIVE lots past expires_at become EXPIRED (not while their cluster is in an auction), and proxy lots
+    nobody confirmed within 48 hours expire too. Frees the farmer to list the crop again."""
+    seqs: list[int] = []
+    n_active = n_pending = 0
+    async with pool.acquire() as conn, conn.transaction():
+        rows = await conn.fetch("""UPDATE listings l SET status = 'EXPIRED' FROM clusters c
+            WHERE c.id = l.cluster_id AND l.status = 'ACTIVE' AND l.expires_at <= now()
+              AND c.status IN ('OPEN','READY','NO_BID','FAILED') RETURNING l.cluster_id""")
+        n_active = len(rows)
+        rows2 = await conn.fetch("""UPDATE listings SET status = 'EXPIRED'
+            WHERE status = 'PENDING_CONFIRM' AND created_at <= now() - interval '48 hours' RETURNING cluster_id""")
+        n_pending = len(rows2)
+        for cid in {r["cluster_id"] for r in rows} | {r["cluster_id"] for r in rows2}:
+            await recompute_cluster(conn, cid)
+            seqs.append(await events.emit(conn, "cluster.updated", await views.cluster_view(conn, cid)))
+    await events.publish(seqs)
+    return {"expired": n_active, "expired_unconfirmed": n_pending}

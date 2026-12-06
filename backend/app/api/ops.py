@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 
 from .. import cache, db
 from ..config import settings
-from ..services import bidding
+from ..services import bidding, deals as deal_svc
 from .auth import ApiError, require
 
 router = APIRouter(prefix="/api")
@@ -86,3 +86,9 @@ async def prices_refresh(_: dict = admin):
         return {"floors_written": await pricing.refresh(db.pool, cache.redis)}
     except ImportError:
         return {"floors_written": 0, "note": "pricing module not merged yet"}
+
+
+@router.post("/admin/deals/{did}/resolve")
+async def resolve_dispute(did: str, body: dict, _: dict = admin):
+    """A disputed deal ends as PICKED_UP (it stands) or CANCELLED (void, lots back in the pool, no strike)."""
+    return await deal_svc.resolve_dispute(db.pool, did, str(body.get("outcome", "")))

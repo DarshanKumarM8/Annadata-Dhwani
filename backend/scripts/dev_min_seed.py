@@ -36,6 +36,7 @@ async def main(floor: int | None, reset: bool) -> None:
         # clear this farmer's listings and any trade built on them (responses, bids, deals, verifications, clusters)
         await c.execute("DELETE FROM bid_responses WHERE listing_id IN (SELECT id FROM listings WHERE farmer_id = $1::uuid)",
                         FARMER_ID)
+        await c.execute("DELETE FROM deal_lots WHERE listing_id IN (SELECT id FROM listings WHERE farmer_id = $1::uuid)", FARMER_ID)
         await c.execute("DELETE FROM listings WHERE farmer_id = $1::uuid", FARMER_ID)
         empty = "(SELECT c.id FROM clusters c WHERE NOT EXISTS (SELECT 1 FROM listings l WHERE l.cluster_id = c.id))"
         await c.execute(f"UPDATE clusters SET best_bid_id = NULL WHERE id IN {empty}")

@@ -59,7 +59,7 @@ async def payment_reported(did: str, body: dict, who: dict = Depends(require("bu
         raise ApiError(422, "PAYMENT_REF_REQUIRED")
     try:
         async with db.pool.acquire() as conn, conn.transaction():
-            d = await conn.fetchrow("""UPDATE deals SET status = 'PAYMENT_REPORTED', payment_ref = $3, updated_at = now()
+            d = await conn.fetchrow("""UPDATE deals SET status = 'PAYMENT_REPORTED', payment_ref = $3, payment_reported_at = now(), updated_at = now()
                                        WHERE id = $1::uuid AND buyer_id = $2::uuid AND status = 'CONFIRMED'
                                        RETURNING id::text""", did, who["sub"], ref[:60])
             if not d:

@@ -61,6 +61,9 @@ class Settings:
     # presses a key (documented by Exotel, but not yet proven with our flow): try it with EXOTEL_REPEAT_MENU=2 and read the trace.
     exotel_repeat_menu: int = int(os.getenv("EXOTEL_REPEAT_MENU", "0"))
     verify_radius_m: int = int(os.getenv("VERIFY_RADIUS_M", "500"))
+    fpo_verification_fee: float = float(os.getenv("FPO_VERIFICATION_FEE", "50"))   # Rs per deal, owed to the FPO agent's side
+    pickup_days: int = int(os.getenv("PICKUP_DAYS", "3"))
+    listing_ttl_days: int = int(os.getenv("LISTING_TTL_DAYS", "7"))
     # browsers allowed to call the API from another address. Empty: any origin in demo mode, only PUBLIC_BASE_URL in production
     cors_origins: tuple = tuple(o.strip().rstrip("/") for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip())
 

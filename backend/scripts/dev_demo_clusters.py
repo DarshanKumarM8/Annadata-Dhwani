@@ -37,6 +37,7 @@ async def clear(pool) -> None:
         farmers = "(SELECT id FROM farmers WHERE phone = ANY($1))"
         await c.execute(f"DELETE FROM bid_responses WHERE listing_id IN (SELECT id FROM listings WHERE farmer_id IN {farmers})", PHONES)
         await c.execute(f"DELETE FROM call_jobs WHERE farmer_id IN {farmers}", PHONES)
+        await c.execute(f"DELETE FROM deal_lots WHERE listing_id IN (SELECT id FROM listings WHERE farmer_id IN {farmers})", PHONES)
         await c.execute(f"DELETE FROM listings WHERE farmer_id IN {farmers}", PHONES)
         empty = "(SELECT c.id FROM clusters c WHERE NOT EXISTS (SELECT 1 FROM listings l WHERE l.cluster_id = c.id))"
         await c.execute(f"UPDATE clusters SET best_bid_id = NULL WHERE id IN {empty}")

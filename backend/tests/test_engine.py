@@ -24,7 +24,7 @@ class FakeDeps:
     async def get_farmer(self, phone): return self.farmer if self.registered else None
     async def set_lang(self, fid, lang): self.langs.append(lang)
     async def record_consent(self, fid, sid, lang, digit): self.consents.append(digit)
-    async def crop_menu(self, district, month): return ["ragi", "maize"]
+    async def crop_menu(self, district, month, farmer_id=None): return ["ragi", "maize"]
     async def get_crop(self, code): return CROPS[code]
     async def has_live_listing(self, fid, crop): return crop in self.live
     async def has_any_live_listing(self, fid): return bool(self.live)

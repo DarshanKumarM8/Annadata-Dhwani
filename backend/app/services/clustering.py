@@ -135,3 +135,67 @@ async def expire_listings(pool) -> dict:
             seqs.append(await events.emit(conn, "cluster.updated", await views.cluster_view(conn, cid)))
     await events.publish(seqs)
     return {"expired": n_active, "expired_unconfirmed": n_pending}
+
+
+WITHDRAWABLE_CLUSTER = ("OPEN", "READY", "NO_BID", "FAILED")
+
+
+async def farmer_listings(pool, farmer_id) -> list[dict]:
+    """What the farmer hears at "hear status": live lots plus lots that ended in the last 7 days, newest first.
+    state: WAITING (no offer yet), OFFER (a buyer's price waits for the farmer's answer), SOLD, EXPIRED. Withdrawn lots are not read out."""
+    rows = await pool.fetch("""
+        SELECT l.id, l.crop_code, l.qty_qtl, l.ask_price, l.status, c.status AS cluster_status,
+               (SELECT b.price_per_qtl FROM bid_responses r JOIN bids b ON b.id = r.bid_id
+                 WHERE r.listing_id = l.id AND r.response = 'PENDING' AND b.status = 'CONFIRMING'
+                 ORDER BY b.created_at DESC LIMIT 1) AS offer_price,
+               (SELECT d.price_per_qtl FROM deal_lots dl JOIN deals d ON d.id = dl.deal_id
+                 WHERE dl.listing_id = l.id AND d.status <> 'CANCELLED' ORDER BY d.created_at DESC LIMIT 1) AS sold_price
+        FROM listings l JOIN clusters c ON c.id = l.cluster_id
+        WHERE l.farmer_id = $1::uuid AND l.status <> 'WITHDRAWN'
+          AND (l.status IN ('PENDING_CONFIRM','ACTIVE','ACCEPTED') OR l.created_at > now() - interval '7 days')
+        ORDER BY l.created_at DESC LIMIT 5""", farmer_id)
+    out = []
+    for r in rows:
+        if r["status"] in ("ACCEPTED", "SOLD"):                  # a deal exists: the buyer's price is what the farmer gets
+            state, price = "SOLD", r["sold_price"] or r["ask_price"]
+        elif r["status"] == "EXPIRED":
+            state, price = "EXPIRED", None
+        elif r["offer_price"] is not None and r["cluster_status"] == "CONFIRMING":
+            state, price = "OFFER", r["offer_price"]
+        else:
+            state, price = "WAITING", None
+        out.append({"id": str(r["id"]), "crop": r["crop_code"], "qty": int(round(float(r["qty_qtl"]))), "state": state,
+                    "price": int(round(float(price))) if price is not None else None, "live": r["status"] in ("PENDING_CONFIRM", "ACTIVE", "ACCEPTED")})
+    return out
+
+
+async def live_lots(pool, farmer_id) -> list[dict]:
+    """The farmer's live lots (at most the 3 the keypad can pick), oldest first."""
+    rows = await pool.fetch("""SELECT id, crop_code, qty_qtl FROM listings WHERE farmer_id = $1::uuid
+                               AND status IN ('PENDING_CONFIRM','ACTIVE','ACCEPTED') ORDER BY created_at LIMIT 3""", farmer_id)
+    return [{"id": str(r["id"]), "crop": r["crop_code"], "qty": int(round(float(r["qty_qtl"])))} for r in rows]
+
+
+async def withdraw_listing(pool, farmer_id, listing_id) -> str:
+    """Withdraw one lot for its farmer. Returns 'WITHDRAWN', 'LOCKED' (the cluster is in an auction or has a deal, or the farmer already
+    accepted an offer, so the lot is committed) or 'GONE' (not theirs, or not live any more). Same lock order as bidding: key lock, cluster row."""
+    seqs: list[int] = []
+    async with pool.acquire() as conn, conn.transaction():
+        l = await conn.fetchrow("""SELECT l.cluster_id, c.collection_point_id, c.crop_code FROM listings l JOIN clusters c ON c.id = l.cluster_id
+                                   WHERE l.id = $1::uuid AND l.farmer_id = $2::uuid""", listing_id, farmer_id)
+        if not l:
+            return "GONE"
+        await lock_key(conn, l["collection_point_id"], l["crop_code"])
+        c = await conn.fetchrow("SELECT id, status FROM clusters WHERE id = $1 FOR UPDATE", l["cluster_id"])
+        cur = await conn.fetchval("SELECT status FROM listings WHERE id = $1::uuid FOR UPDATE", listing_id)
+        if cur not in ("PENDING_CONFIRM", "ACTIVE", "ACCEPTED"):
+            return "GONE"
+        if cur == "ACCEPTED" or c["status"] not in WITHDRAWABLE_CLUSTER:
+            return "LOCKED"
+        await conn.execute("UPDATE listings SET status = 'WITHDRAWN' WHERE id = $1::uuid", listing_id)
+        await recompute_cluster(conn, c["id"])
+        await conn.execute("""UPDATE clusters SET status = 'OPEN', version = version + 1 WHERE id = $1 AND status = 'READY' AND total_qtl < $2""",
+                           c["id"], READY_QTL)
+        seqs.append(await events.emit(conn, "cluster.updated", await views.cluster_view(conn, c["id"])))
+    await events.publish(seqs)
+    return "WITHDRAWN"

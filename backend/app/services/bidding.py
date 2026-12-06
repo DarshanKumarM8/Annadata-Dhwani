@@ -10,7 +10,7 @@ cluster returns to BIDDING once, then NO_BID.
 """
 import asyncio
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import asyncpg
@@ -18,7 +18,7 @@ import asyncpg
 from .. import db
 from ..api.auth import ApiError
 from ..config import settings
-from . import clustering, events, jobs, views
+from . import callwindow, clustering, events, jobs, views
 
 log = logging.getLogger("bidding")
 MIN_STEP = Decimal(10)
@@ -118,8 +118,10 @@ async def close_auction(pool, cluster_id: str) -> str | None:
             status = "NO_BID"
             await clustering.repool_cluster_listings(conn, c["id"], seqs)      # the lots can pool with new ones
         else:
-            await conn.execute("UPDATE bids SET status = 'CONFIRMING', confirm_deadline = now() + $2 WHERE id = $1",
-                               c["best_bid_id"], timedelta(seconds=settings.confirm_s))
+            # farmers are only called inside calling hours, so hours outside the window do not eat into their time to answer
+            until = callwindow.deadline(datetime.now(timezone.utc), settings.confirm_s, callwindow.window())
+            await conn.execute("UPDATE bids SET status = 'CONFIRMING', confirm_deadline = $2 WHERE id = $1",
+                               c["best_bid_id"], until)
             await conn.execute("UPDATE clusters SET status = 'CONFIRMING', version = version + 1, updated_at = now() "
                                "WHERE id = $1", c["id"])
             await conn.execute("""INSERT INTO bid_responses (bid_id, listing_id)

@@ -160,7 +160,7 @@ async def test_three_failed_calls_open_exactly_one_ticket(stack):
     for call in range(3):
         await ev(deps, phone, "start", call=f"call{call}")
         for _ in range(3):                             # three invalid keys at the crop menu
-            last = await ev(deps, phone, "digits", "9", call=f"call{call}")
+            last = await ev(deps, phone, "digits", "7", call=f"call{call}")
     assert last.state == "HELP" and last.hangup
     tickets = await fetch("SELECT verbal_code, reason, status FROM triage_tickets WHERE phone=$1", phone)
     assert len(tickets) == 1 and tickets[0]["reason"] == "IVR_FAIL_3" and tickets[0]["status"] == "OPEN"

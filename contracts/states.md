@@ -7,7 +7,10 @@ Terminal states: `DONE`, `DONE_OFFER`, `HELP`, `BYE`, `NOT_REGISTERED` (Action h
 |---|---|---|---|
 | `LANG` (first call only) | 1 digit | 1 → kn, 2 → hi, 3 → en → `CONSENT` (older databases get it from migration `002_english_language`) | 6 s |
 | `CONSENT` (first call only) | 1 digit | 1 → `MAIN`/`CROP`; 2 → `BYE` | 8 s |
-| `MAIN` (has a live listing) | 1 digit | 1 → `CROP`; 0 → `HELP` | 6 s |
+| `MAIN` (has a live listing) | 1 digit | 1 → `CROP`; 2 → `STATUS`; 3 → `WITHDRAW_PICK`; 0 → `HELP` | 6 s |
+| `STATUS` | 1 digit | reads each live lot (crop, quantity, then waiting for buyers / buyer found at ₹P, we will call / sold at ₹P / expired); 1 → `MAIN`/`CROP`; 8 repeats; silence ends the call normally (no failed-call count) | 6 s |
+| `WITHDRAW_PICK` | 1 digit | 1–3 → `WITHDRAW_CONFIRM` (the farmer's live lots, oldest first); 0 → back; no live lot → `nothing_to_withdraw` | 8 s |
+| `WITHDRAW_CONFIRM` | 1 digit | 1 → withdraw: `withdrawn`, or `withdraw_locked` when the cluster is `BIDDING`/`CONFIRMING`/`DEAL` or the lot was accepted; 2 → back | 8 s |
 | `CROP` | 1 digit | 1–3 → `QTY`; 0 → `HELP`; crop already live → `already_listed` → `MAIN` | 6 s |
 | `QTY` | ≤2 digits, `#` or timeout ends | 1..max_listing_qtl → `QTY_CONFIRM` | 8 s |
 | `QTY_CONFIRM` | 1 digit | 1 → `PRICE`; 2 → `QTY` | 6 s |

@@ -19,7 +19,7 @@ log = logging.getLogger("engine")
 MAX_RETRIES = 2
 REPEAT_KEY = "8"
 # QTY is not here on purpose: a lone 8 is a valid quantity there. At PRICE a lone 8 can never be a price (minimum is in the thousands).
-REPEATABLE = {"QTY_CONFIRM", "PRICE", "GUARD", "FINAL"}
+REPEATABLE = {"STATUS", "QTY_CONFIRM", "PRICE", "GUARD", "FINAL"}
 FAIL_TICKET_THRESHOLD = 3
 
 
@@ -40,7 +40,12 @@ async def _enter(deps, s: dict, state: str, prefix: list[str] | None = None) -> 
     s["state"], s["retries"] = state, 0
     d = s["data"]
     if state == "CROP":
-        d["menu"] = await deps.crop_menu(s["district_code"], date.today().month)
+        d["menu"] = await deps.crop_menu(s["district_code"], date.today().month, s["farmer_id"])
+        d["page"] = 0
+    elif state == "STATUS":
+        d["rows"] = await deps.my_listings(s["farmer_id"])
+    elif state == "WITHDRAW_PICK":
+        d["lots"] = await deps.live_lots(s["farmer_id"])
     elif state == "PRICE":
         d["floor"] = await deps.get_floor(s["district_code"], d["crop"])
     elif state in ("HELP", "NOT_REGISTERED"):
@@ -97,6 +102,8 @@ async def _start(deps, s: dict | None, ev: Event) -> tuple[Action, dict | None]:
 async def _retry(deps, s: dict, invalid: bool) -> Action:
     s["retries"] += 1
     if s["retries"] > MAX_RETRIES:
+        if s["state"] == "STATUS":               # the farmer just listened and hung up on the menu: a normal end, not a failed call
+            return await _enter(deps, s, "BYE")
         s["data"]["failed_input"] = True
         if s["kind"] == "BID_OFFER":             # nothing recorded: the job queue calls again
             return await _enter(deps, s, "BYE")
@@ -143,17 +150,55 @@ async def _apply(deps, s: dict, digits: str) -> Action | None:
     if st == "MAIN":
         if one == "1":
             return await _enter(deps, s, "CROP")
+        if one == "2":
+            return await _enter(deps, s, "STATUS")
+        if one == "3":
+            act = await _enter(deps, s, "WITHDRAW_PICK")
+            if not s["data"]["lots"]:            # nothing live to withdraw: say so and go back
+                return await _home(deps, s, ["nothing_to_withdraw"])
+            return act
         if one == "0":
             return await _enter(deps, s, "HELP")
         return None
 
+    if st == "STATUS":
+        if one == "1":
+            return await _home(deps, s)
+        return None
+
+    if st == "WITHDRAW_PICK":
+        if one == "0":
+            return await _home(deps, s)
+        lots = d.get("lots", [])
+        if not (one.isdigit() and 1 <= int(one) <= len(lots)):
+            return None
+        d["wd"] = lots[int(one) - 1]
+        return await _enter(deps, s, "WITHDRAW_CONFIRM")
+
+    if st == "WITHDRAW_CONFIRM":
+        if one == "2":
+            return await _home(deps, s)
+        if one != "1":
+            return None
+        try:
+            result = await deps.withdraw(s["farmer_id"], d["wd"]["id"])
+        except Exception:
+            log.exception("withdraw failed")
+            return await _enter(deps, s, "BYE")
+        d.pop("wd", None)
+        return await _home(deps, s, [{"WITHDRAWN": "withdrawn", "LOCKED": "withdraw_locked"}.get(result, "withdraw_gone")])
+
     if st == "CROP":
         if one == "0":
             return await _enter(deps, s, "HELP")
-        menu = d.get("menu", [])
-        if not (one.isdigit() and 1 <= int(one) <= len(menu)):
+        menu, page = d.get("menu", []), d.get("page", 0)
+        if one == "9" and flows.has_next_page(d):          # "press 9 for more crops"
+            d["page"], s["retries"] = page + 1, 0
+            return flows.build("CROP", s)
+        shown = flows.page_crops(d)
+        if not (one.isdigit() and 1 <= int(one) <= len(shown)):
             return None
-        crop = menu[int(one) - 1]
+        crop = shown[int(one) - 1]
         if await deps.has_live_listing(s["farmer_id"], crop):
             return await _enter(deps, s, "MAIN", ["already_listed"])
         d["crop"] = crop

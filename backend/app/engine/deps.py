@@ -10,6 +10,7 @@ from ..services import clustering
 
 log = logging.getLogger("deps")
 CONSENT_VERSION = "v1"
+MENU_MAX = 10          # crops offered on the keypad: 3 per page, up to 4 pages
 
 try:  # P4's module; absent until A3 merges
     from ..services import pricing as _pricing  # type: ignore
@@ -44,14 +45,20 @@ class PgDeps:
                 await c.execute("UPDATE farmers SET consent_version = $2, consent_at = now() WHERE id = $1::uuid",
                                 farmer_id, CONSENT_VERSION)
 
-    async def crop_menu(self, district: str, month: int) -> list[str]:
-        rows = await self.pool.fetch("""SELECT crop_code FROM crop_calendar
-                                        WHERE district_code = $1 AND month = $2 ORDER BY rank LIMIT 3""",
-                                     district, month)
-        if rows:
-            return [r["crop_code"] for r in rows]
-        # no calendar row for this month: fall back to any crops so a call never dead-ends
-        return [r["code"] for r in await self.pool.fetch("SELECT code FROM crops ORDER BY code LIMIT 3")]
+    async def crop_menu(self, district: str, month: int, farmer_id=None) -> list[str]:
+        """Up to MENU_MAX crops: the farmer's own recent crops first (so a repeat seller presses one key), then this district's
+        ranking for the month. Never empty and never fewer than three while the crops table has them, so a call cannot dead-end."""
+        menu: list[str] = []
+        if farmer_id:
+            mine = await self.pool.fetch("""SELECT crop_code FROM listings WHERE farmer_id = $1::uuid
+                                            GROUP BY crop_code ORDER BY MAX(created_at) DESC LIMIT 3""", farmer_id)
+            menu = [r["crop_code"] for r in mine]
+        ranked = await self.pool.fetch("""SELECT crop_code FROM crop_calendar
+                                          WHERE district_code = $1 AND month = $2 ORDER BY rank, crop_code""", district, month)
+        menu += [r["crop_code"] for r in ranked if r["crop_code"] not in menu]
+        if len(menu) < 3:
+            menu += [r["code"] for r in await self.pool.fetch("SELECT code FROM crops ORDER BY code") if r["code"] not in menu]
+        return menu[:MENU_MAX]
 
     async def get_crop(self, code: str) -> dict:
         r = await self.pool.fetchrow(
@@ -66,6 +73,15 @@ class PgDeps:
     async def has_any_live_listing(self, farmer_id) -> bool:
         return bool(await self.pool.fetchval("""SELECT 1 FROM listings WHERE farmer_id = $1::uuid
                        AND status IN ('PENDING_CONFIRM','ACTIVE','ACCEPTED') LIMIT 1""", farmer_id))
+
+    async def my_listings(self, farmer_id) -> list[dict]:
+        return await clustering.farmer_listings(self.pool, farmer_id)
+
+    async def live_lots(self, farmer_id) -> list[dict]:
+        return await clustering.live_lots(self.pool, farmer_id)
+
+    async def withdraw(self, farmer_id, listing_id) -> str:
+        return await clustering.withdraw_listing(self.pool, farmer_id, listing_id)
 
     async def get_floor(self, district: str, crop: str) -> dict | None:
         """P4's services/pricing.get_floor when merged; until then read the cached floor:* key. Never raises."""

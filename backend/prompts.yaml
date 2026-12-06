@@ -16,9 +16,96 @@ consent:
   hi: खरीदार ढूंढने के लिए हम आपकी फसल की जानकारी सहेजते हैं। सहमति के लिए 1 दबाएं,
     बाहर निकलने के लिए 2 दबाएं।
   reviewed: true
-main_menu:
-  en: You already have a crop listed. Press one to list a new crop. Press zero for
-    a helper.
+main_menu_v2:
+  en: Press one to list a new crop. Press two to hear the status of your crops. Press
+    three to withdraw a crop. Press zero for a helper.
+  kn: ಹೊಸ ಬೆಳೆ ಪಟ್ಟಿ ಮಾಡಲು 1 ಒತ್ತಿರಿ. ನಿಮ್ಮ ಬೆಳೆಗಳ ಸ್ಥಿತಿ ಕೇಳಲು 2 ಒತ್ತಿರಿ. ಬೆಳೆ ಹಿಂತೆಗೆದುಕೊಳ್ಳಲು
+    3 ಒತ್ತಿರಿ. ಸಹಾಯಕ್ಕಾಗಿ 0 ಒತ್ತಿರಿ.
+  hi: नई फसल दर्ज करने के लिए 1 दबाएं। अपनी फसलों की स्थिति सुनने के लिए 2 दबाएं।
+    फसल वापस लेने के लिए 3 दबाएं। सहायक के लिए 0 दबाएं।
+  reviewed: false
+status_none:
+  en: You have no crops listed right now.
+  kn: ನಿಮ್ಮ ಯಾವುದೇ ಬೆಳೆ ಈಗ ಪಟ್ಟಿಯಲ್ಲಿ ಇಲ್ಲ.
+  hi: अभी आपकी कोई फसल दर्ज नहीं है।
+  reviewed: false
+status_intro:
+  en: Here is the status of your crops.
+  kn: ನಿಮ್ಮ ಬೆಳೆಗಳ ಸ್ಥಿತಿ ಇಲ್ಲಿದೆ.
+  hi: आपकी फसलों की स्थिति यह है।
+  reviewed: false
+st_waiting:
+  en: is waiting for buyers.
+  kn: ಖರೀದಿದಾರರಿಗಾಗಿ ಕಾಯುತ್ತಿದೆ.
+  hi: खरीदारों का इंतज़ार कर रही है।
+  reviewed: false
+st_offer_pre:
+  en: has a buyer. The offer is
+  kn: ಖರೀದಿದಾರ ಸಿಕ್ಕಿದ್ದಾರೆ. ಬೆಲೆ
+  hi: खरीदार मिल गया है। भाव
+  reviewed: false
+st_offer_post:
+  en: We will call you for your answer.
+  kn: ನಿಮ್ಮ ಉತ್ತರಕ್ಕಾಗಿ ನಾವು ಕರೆ ಮಾಡುತ್ತೇವೆ.
+  hi: आपके जवाब के लिए हम आपको फ़ोन करेंगे।
+  reviewed: false
+st_sold:
+  en: is sold at
+  kn: ಮಾರಾಟವಾಗಿದೆ, ಬೆಲೆ
+  hi: बिक गई है, भाव
+  reviewed: false
+st_expired:
+  en: has expired. You can list it again.
+  kn: ಅವಧಿ ಮುಗಿದಿದೆ. ನೀವು ಮತ್ತೆ ಪಟ್ಟಿ ಮಾಡಬಹುದು.
+  hi: की अवधि खत्म हो गई है। आप फिर से दर्ज कर सकते हैं।
+  reviewed: false
+status_end:
+  en: To hear this again, press eight. For the main menu, press one.
+  kn: ಮತ್ತೆ ಕೇಳಲು 8 ಒತ್ತಿರಿ. ಮುಖ್ಯ ಮೆನುಗಾಗಿ 1 ಒತ್ತಿರಿ.
+  hi: दोबारा सुनने के लिए 8 दबाएं। मुख्य मेनू के लिए 1 दबाएं।
+  reviewed: false
+withdraw_pick_intro:
+  en: Which crop do you want to withdraw?
+  kn: ಯಾವ ಬೆಳೆಯನ್ನು ಹಿಂತೆಗೆದುಕೊಳ್ಳಲು ಬಯಸುತ್ತೀರಿ?
+  hi: आप कौन सी फसल वापस लेना चाहते हैं?
+  reviewed: false
+back_key_0:
+  en: To go back, press zero.
+  kn: ಹಿಂದಕ್ಕೆ ಹೋಗಲು 0 ಒತ್ತಿರಿ.
+  hi: वापस जाने के लिए 0 दबाएं।
+  reviewed: false
+withdraw_confirm_intro:
+  en: You want to withdraw
+  kn: ನೀವು ಹಿಂತೆಗೆದುಕೊಳ್ಳಲು ಬಯಸುವುದು
+  hi: आप वापस लेना चाहते हैं
+  reviewed: false
+withdraw_confirm_keys:
+  en: Press one to withdraw it. Press two to keep it.
+  kn: ಹಿಂತೆಗೆದುಕೊಳ್ಳಲು 1 ಒತ್ತಿರಿ. ಉಳಿಸಿಕೊಳ್ಳಲು 2 ಒತ್ತಿರಿ.
+  hi: वापस लेने के लिए 1 दबाएं। रखने के लिए 2 दबाएं।
+  reviewed: false
+withdrawn:
+  en: Your crop has been withdrawn.
+  kn: ನಿಮ್ಮ ಬೆಳೆಯನ್ನು ಹಿಂತೆಗೆದುಕೊಳ್ಳಲಾಗಿದೆ.
+  hi: आपकी फसल वापस ले ली गई है।
+  reviewed: false
+withdraw_locked:
+  en: Sorry, this crop cannot be withdrawn now because buyers are bidding or a deal
+    is made. Press zero for a helper.
+  kn: ಕ್ಷಮಿಸಿ, ಈಗ ಖರೀದಿದಾರರು ಬಿಡ್ ಮಾಡುತ್ತಿದ್ದಾರೆ ಅಥವಾ ಒಪ್ಪಂದ ಆಗಿದೆ, ಆದ್ದರಿಂದ ಈ ಬೆಳೆಯನ್ನು
+    ಹಿಂತೆಗೆದುಕೊಳ್ಳಲಾಗುವುದಿಲ್ಲ. ಸಹಾಯಕ್ಕಾಗಿ 0 ಒತ್ತಿರಿ.
+  hi: माफ़ कीजिए, अभी खरीदार बोली लगा रहे हैं या सौदा हो चुका है, इसलिए यह फसल वापस
+    नहीं ली जा सकती। सहायक के लिए 0 दबाएं।
+  reviewed: false
+withdraw_gone:
+  en: That crop is no longer listed.
+  kn: ಆ ಬೆಳೆ ಈಗ ಪಟ್ಟಿಯಲ್ಲಿ ಇಲ್ಲ.
+  hi: वह फसल अब दर्ज नहीं है।
+  reviewed: false
+nothing_to_withdraw:
+  en: You have no crop to withdraw.
+  kn: ಹಿಂತೆಗೆದುಕೊಳ್ಳಲು ನಿಮ್ಮ ಬಳಿ ಬೆಳೆ ಇಲ್ಲ.
+  hi: वापस लेने के लिए आपकी कोई फसल नहीं है।
   reviewed: false
 crop_menu_intro:
   en: Which crop do you want to sell today?
@@ -69,6 +156,156 @@ crop_paddy_common:
   reviewed: false
 crop_maize:
   en: Maize.
+  reviewed: false
+crop_jowar:
+  en: Jowar.
+  kn: ಜೋಳ.
+  hi: ज्वार।
+  reviewed: false
+cropkey_jowar_1:
+  en: For Jowar, press 1.
+  kn: ಜೋಳಕ್ಕಾಗಿ, 1 ಒತ್ತಿರಿ.
+  hi: ज्वार के लिए, 1 दबाएं।
+  reviewed: false
+cropkey_jowar_2:
+  en: For Jowar, press 2.
+  kn: ಜೋಳಕ್ಕಾಗಿ, 2 ಒತ್ತಿರಿ.
+  hi: ज्वार के लिए, 2 दबाएं।
+  reviewed: false
+cropkey_jowar_3:
+  en: For Jowar, press 3.
+  kn: ಜೋಳಕ್ಕಾಗಿ, 3 ಒತ್ತಿರಿ.
+  hi: ज्वार के लिए, 3 दबाएं।
+  reviewed: false
+crop_tur:
+  en: Tur dal.
+  kn: ತೊಗರಿ.
+  hi: अरहर (तूर)।
+  reviewed: false
+cropkey_tur_1:
+  en: For Tur dal, press 1.
+  kn: ತೊಗರಿಗಾಗಿ, 1 ಒತ್ತಿರಿ.
+  hi: अरहर (तूर) के लिए, 1 दबाएं।
+  reviewed: false
+cropkey_tur_2:
+  en: For Tur dal, press 2.
+  kn: ತೊಗರಿಗಾಗಿ, 2 ಒತ್ತಿರಿ.
+  hi: अरहर (तूर) के लिए, 2 दबाएं।
+  reviewed: false
+cropkey_tur_3:
+  en: For Tur dal, press 3.
+  kn: ತೊಗರಿಗಾಗಿ, 3 ಒತ್ತಿರಿ.
+  hi: अरहर (तूर) के लिए, 3 दबाएं।
+  reviewed: false
+crop_groundnut:
+  en: Groundnut.
+  kn: ಕಡಲೆಕಾಯಿ.
+  hi: मूंगफली।
+  reviewed: false
+cropkey_groundnut_1:
+  en: For Groundnut, press 1.
+  kn: ಕಡಲೆಕಾಯಿಗಾಗಿ, 1 ಒತ್ತಿರಿ.
+  hi: मूंगफली के लिए, 1 दबाएं।
+  reviewed: false
+cropkey_groundnut_2:
+  en: For Groundnut, press 2.
+  kn: ಕಡಲೆಕಾಯಿಗಾಗಿ, 2 ಒತ್ತಿರಿ.
+  hi: मूंगफली के लिए, 2 दबाएं।
+  reviewed: false
+cropkey_groundnut_3:
+  en: For Groundnut, press 3.
+  kn: ಕಡಲೆಕಾಯಿಗಾಗಿ, 3 ಒತ್ತಿರಿ.
+  hi: मूंगफली के लिए, 3 दबाएं।
+  reviewed: false
+crop_sunflower:
+  en: Sunflower.
+  kn: ಸೂರ್ಯಕಾಂತಿ.
+  hi: सूरजमुखी।
+  reviewed: false
+cropkey_sunflower_1:
+  en: For Sunflower, press 1.
+  kn: ಸೂರ್ಯಕಾಂತಿಗಾಗಿ, 1 ಒತ್ತಿರಿ.
+  hi: सूरजमुखी के लिए, 1 दबाएं।
+  reviewed: false
+cropkey_sunflower_2:
+  en: For Sunflower, press 2.
+  kn: ಸೂರ್ಯಕಾಂತಿಗಾಗಿ, 2 ಒತ್ತಿರಿ.
+  hi: सूरजमुखी के लिए, 2 दबाएं।
+  reviewed: false
+cropkey_sunflower_3:
+  en: For Sunflower, press 3.
+  kn: ಸೂರ್ಯಕಾಂತಿಗಾಗಿ, 3 ಒತ್ತಿರಿ.
+  hi: सूरजमुखी के लिए, 3 दबाएं।
+  reviewed: false
+crop_green_gram:
+  en: Green gram.
+  kn: ಹೆಸರುಕಾಳು.
+  hi: मूंग।
+  reviewed: false
+cropkey_green_gram_1:
+  en: For Green gram, press 1.
+  kn: ಹೆಸರುಕಾಳಿಗಾಗಿ, 1 ಒತ್ತಿರಿ.
+  hi: मूंग के लिए, 1 दबाएं।
+  reviewed: false
+cropkey_green_gram_2:
+  en: For Green gram, press 2.
+  kn: ಹೆಸರುಕಾಳಿಗಾಗಿ, 2 ಒತ್ತಿರಿ.
+  hi: मूंग के लिए, 2 दबाएं।
+  reviewed: false
+cropkey_green_gram_3:
+  en: For Green gram, press 3.
+  kn: ಹೆಸರುಕಾಳಿಗಾಗಿ, 3 ಒತ್ತಿರಿ.
+  hi: मूंग के लिए, 3 दबाएं।
+  reviewed: false
+crop_black_gram:
+  en: Black gram.
+  kn: ಉದ್ದು.
+  hi: उड़द।
+  reviewed: false
+cropkey_black_gram_1:
+  en: For Black gram, press 1.
+  kn: ಉದ್ದಿಗಾಗಿ, 1 ಒತ್ತಿರಿ.
+  hi: उड़द के लिए, 1 दबाएं।
+  reviewed: false
+cropkey_black_gram_2:
+  en: For Black gram, press 2.
+  kn: ಉದ್ದಿಗಾಗಿ, 2 ಒತ್ತಿರಿ.
+  hi: उड़द के लिए, 2 दबाएं।
+  reviewed: false
+cropkey_black_gram_3:
+  en: For Black gram, press 3.
+  kn: ಉದ್ದಿಗಾಗಿ, 3 ಒತ್ತಿರಿ.
+  hi: उड़द के लिए, 3 दबाएं।
+  reviewed: false
+crop_horse_gram:
+  en: Horse gram.
+  kn: ಹುರುಳಿ.
+  hi: कुलथी।
+  reviewed: false
+cropkey_horse_gram_1:
+  en: For Horse gram, press 1.
+  kn: ಹುರುಳಿಗಾಗಿ, 1 ಒತ್ತಿರಿ.
+  hi: कुलथी के लिए, 1 दबाएं।
+  reviewed: false
+cropkey_horse_gram_2:
+  en: For Horse gram, press 2.
+  kn: ಹುರುಳಿಗಾಗಿ, 2 ಒತ್ತಿರಿ.
+  hi: कुलथी के लिए, 2 दबाएं।
+  reviewed: false
+cropkey_horse_gram_3:
+  en: For Horse gram, press 3.
+  kn: ಹುರುಳಿಗಾಗಿ, 3 ಒತ್ತಿರಿ.
+  hi: कुलथी के लिए, 3 दबाएं।
+  reviewed: false
+crop_more_9:
+  en: For more crops, press nine.
+  kn: ಇನ್ನಷ್ಟು ಬೆಳೆಗಳಿಗಾಗಿ 9 ಒತ್ತಿರಿ.
+  hi: और फसलों के लिए 9 दबाएं।
+  reviewed: false
+crop_last_page:
+  en: Those are all the crops. For a helper, press zero.
+  kn: ಇವೇ ಎಲ್ಲಾ ಬೆಳೆಗಳು. ಸಹಾಯಕ್ಕಾಗಿ 0 ಒತ್ತಿರಿ.
+  hi: बस इतनी ही फसलें हैं। सहायक के लिए 0 दबाएं।
   reviewed: false
 ask_qty:
   en: Enter your quantity in quintals, then press the hash key. Or press 8 to repeat.

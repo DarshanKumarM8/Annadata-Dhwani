@@ -10,10 +10,12 @@ import asyncio
 import json
 import logging
 import time
+from datetime import datetime, timezone
 
 from .. import cache, db
 from ..config import settings
 from ..telephony import base
+from . import callwindow
 
 log = logging.getLogger("jobs")
 STUCK_S = 300
@@ -153,6 +155,12 @@ async def _dispatch(job: dict) -> None:
 
 async def tick() -> int:
     """One worker pass. Returns the number of calls started."""
+    w = callwindow.window()
+    if w is not None and not callwindow.in_window(datetime.now(timezone.utc), w):
+        # outside calling hours: everything that is due waits for the window to open (no attempt is used)
+        await db.pool.execute("UPDATE call_jobs SET run_at = $1, updated_at = now() WHERE status = 'QUEUED' AND run_at <= now()",
+                              callwindow.next_open(datetime.now(timezone.utc), w))
+        return 0
     for r in await db.pool.fetch("""SELECT id::text FROM call_jobs WHERE status IN ('DIALING','IN_CALL')
                                     AND updated_at < now() - make_interval(secs => $1)""", float(STUCK_S)):
         await on_call_end(r["id"], answered=False)             # reap calls the provider never reported on

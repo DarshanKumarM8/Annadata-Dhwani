@@ -15,6 +15,9 @@ SPEC: dict[str, tuple[int, str, int]] = {
     "LANG": (1, "", 6),
     "CONSENT": (1, "", 8),
     "MAIN": (1, "", 6),
+    "STATUS": (1, "", 6),
+    "WITHDRAW_PICK": (1, "", 8),
+    "WITHDRAW_CONFIRM": (1, "", 8),
     "CROP": (1, "", 6),
     "QTY": (2, "#", 8),
     "QTY_CONFIRM": (1, "", 6),
@@ -26,8 +29,33 @@ SPEC: dict[str, tuple[int, str, int]] = {
 }
 
 
+PAGE_SIZE = 3          # keys 1-3 pick a crop on the page, 9 turns the page, 0 asks for a helper
+
+
+def page_crops(d: dict) -> list[str]:
+    m, p = d.get("menu", []), d.get("page", 0)
+    return m[p * PAGE_SIZE:(p + 1) * PAGE_SIZE]
+
+
+def has_next_page(d: dict) -> bool:
+    return (d.get("page", 0) + 1) * PAGE_SIZE < len(d.get("menu", []))
+
+
 def _num(n) -> list[str]:
     return digit_clips(int(round(float(n))))
+
+
+def _qty(n) -> list[str]:
+    return [f"qty_{int(n)}"] if 1 <= int(n) <= 50 else []        # only qty_1..qty_50 are recorded
+
+
+def _status_row(r: dict) -> list[str]:
+    head = [f"crop_{r['crop']}", *_qty(r["qty"])]
+    if r["state"] == "OFFER":
+        return head + ["st_offer_pre", *_num(r["price"]), "rupees_per_qtl", "st_offer_post"]
+    if r["state"] == "SOLD":
+        return head + ["st_sold", *_num(r["price"]), "rupees_per_qtl"]
+    return head + ["st_expired" if r["state"] == "EXPIRED" else "st_waiting"]
 
 
 def clips_for(state: str, s: dict) -> list[str]:
@@ -38,12 +66,23 @@ def clips_for(state: str, s: dict) -> list[str]:
     if state == "CONSENT":
         return ["consent"]
     if state == "MAIN":
-        return ["main_menu"]
+        return ["main_menu_v2"]
+    if state == "STATUS":
+        rows = d.get("rows", [])
+        if not rows:
+            return ["status_none", "status_end"]
+        return ["status_intro", *[c for r in rows for c in _status_row(r)], "status_end"]
+    if state == "WITHDRAW_PICK":
+        return ["withdraw_pick_intro", *[f"cropkey_{l['crop']}_{i}" for i, l in enumerate(d.get("lots", []), start=1)], "back_key_0"]
+    if state == "WITHDRAW_CONFIRM":
+        return ["withdraw_confirm_intro", *_qty(d["wd"]["qty"]), f"crop_{d['wd']['crop']}", "withdraw_confirm_keys"]
     if state == "CROP":
-        out = ["crop_menu_intro"]
-        for i, crop in enumerate(d.get("menu", []), start=1):
-            out.append(f"cropkey_{crop}_{i}")
-        return out + ["helper_key_0"]
+        page = d.get("page", 0)
+        out = ["crop_menu_intro"] if page == 0 else []
+        out += [f"cropkey_{crop}_{i}" for i, crop in enumerate(page_crops(d), start=1)]
+        if has_next_page(d):
+            return out + ["crop_more_9", "helper_key_0"]
+        return out + ["crop_last_page" if page > 0 else "helper_key_0"]
     if state == "QTY":
         return ["ask_qty"]
     if state == "QTY_CONFIRM":

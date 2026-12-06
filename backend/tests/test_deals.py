@@ -317,3 +317,23 @@ def test_a_lot_in_an_auction_does_not_expire_under_the_buyers(world):
         t.q("UPDATE listings SET expires_at = now() - interval '1 day' WHERE cluster_id = $1::uuid", t.cid)
         client.portal.call(clustering.expire_listings, db.pool)
         assert t.v("SELECT count(*) FROM listings WHERE cluster_id = $1::uuid AND status = 'ACTIVE'", t.cid) == 5
+
+
+def test_buyer_statement_matches_the_final_deal(world):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    with TestClient(app) as client:
+        t = new_trade(client)
+        t.verify()
+        d = t.bid_and_deal(price=3100)
+        t.pay(d)
+        assert t.pickup(d, t.weights(d, override={4: 0, 0: 4.5})).status_code == 200
+        st = client.get(f"/api/deals/{d}/statement", headers=hdr(t.tb)).json()
+        assert st["status"] == "PICKED_UP" and st["qty_qtl"] == 19.5 and st["gross_value"] == 60450.0
+        assert st["platform_fee"] == 906.75 and st["fpo"]["name"] == "Dev FPO" and st["crop_name"] == "Maize"
+        assert [(l["agreed_qtl"], l["weighed_qtl"]) for l in st["lots"]] == [(5, 4.5), (5, 5), (5, 5), (5, 5), (5, 0)]
+        assert all(st["timeline"][k] for k in ("confirmed", "payment_reported", "paid", "picked_up"))
+        assert "+91" not in json.dumps(st)
+        tb2, _ = login(client, TEST_BUYERS[1])
+        assert client.get(f"/api/deals/{d}/statement", headers=hdr(tb2)).status_code == 404          # someone else's deal
+        assert [x["id"] for x in client.get("/api/deals/mine", headers=hdr(tb2)).json()["deals"]] == []

@@ -8,7 +8,7 @@ interface DealCardProps {
     onStatusChange: (dealId: string, newStatus: DealStatus) => void;
 }
 
-const STEPS: DealStatus[] = ["CONFIRMED", "PAYMENT_REPORTED", "PAID"];
+const STEPS: DealStatus[] = ["CONFIRMED", "PAYMENT_REPORTED", "PAID", "PICKED_UP"];
 
 export const DealCard: React.FC<DealCardProps> = ({ deal, onStatusChange }) => {
     const [paymentRef, setPaymentRef] = useState<string>("");
@@ -53,7 +53,7 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, onStatusChange }) => {
             </div>
 
             {/* Status Timeline: CONFIRMED -> PAYMENT_REPORTED -> PAID */}
-            <div className="grid grid-cols-3 gap-2 pt-1">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
                 {STEPS.map((step, idx) => {
                     const active = idx <= currentIdx;
                     return (
@@ -103,9 +103,11 @@ export const DealCard: React.FC<DealCardProps> = ({ deal, onStatusChange }) => {
                 </div>
             </div>
 
-            <p className="text-xs font-medium text-amber-900 bg-amber-100/80 border border-amber-300 rounded-lg px-3 py-2">
-                Pay the FPO directly. Loading only after the FPO confirms payment.
-            </p>
+            {deal.status !== "PICKED_UP" && (
+                <p className="text-xs font-medium text-amber-900 bg-amber-100/80 border border-amber-300 rounded-lg px-3 py-2">
+                    Pay the FPO directly. Loading only after the FPO confirms payment.
+                </p>
+            )}
 
             {/* Report UTR Form when status is CONFIRMED */}
             {deal.status === "CONFIRMED" && (

@@ -37,19 +37,50 @@ async def bids_mine(who: dict = Depends(require("buyer"))):
     return {"bids": out}
 
 
+DEAL_SQL = """
+SELECT d.id::text, d.cluster_id::text, d.qty_qtl, d.price_per_qtl, d.gross_value, d.platform_fee, d.status,
+       d.pickup_by, d.payment_ref, d.created_at, d.payment_reported_at, d.paid_at, d.picked_up_at, d.cancelled_at,
+       d.cancel_reason, c.code AS cluster_code, cr.name_en AS crop_name, cp.name AS cp_name, f.name AS fpo_name, f.payee_details
+FROM deals d JOIN clusters c ON c.id = d.cluster_id JOIN crops cr ON cr.code = c.crop_code
+JOIN collection_points cp ON cp.id = c.collection_point_id JOIN fpos f ON f.id = cp.fpo_id
+"""
+
+
+def _iso(x):
+    return x.isoformat() if x else None
+
+
+def _deal(r) -> dict:
+    return {"id": r["id"], "cluster_id": r["cluster_id"], "cluster_code": r["cluster_code"], "crop_name": r["crop_name"],
+            "collection_point": r["cp_name"], "qty_qtl": float(r["qty_qtl"]), "price_per_qtl": float(r["price_per_qtl"]),
+            "gross_value": float(r["gross_value"]), "platform_fee": float(r["platform_fee"]), "status": r["status"],
+            "pickup_by": r["pickup_by"].isoformat(), "payment_ref": r["payment_ref"],
+            "timeline": {"confirmed": _iso(r["created_at"]), "payment_reported": _iso(r["payment_reported_at"]),
+                         "paid": _iso(r["paid_at"]), "picked_up": _iso(r["picked_up_at"]), "cancelled": _iso(r["cancelled_at"])},
+            "cancel_reason": r["cancel_reason"],
+            "fpo": {"name": r["fpo_name"], "payee_details": r["payee_details"]}}
+
+
 @router.get("/deals/mine")
 async def deals_mine(who: dict = Depends(require("buyer"))):
-    rows = await db.pool.fetch("""
-        SELECT d.id::text, d.cluster_id::text, d.qty_qtl, d.price_per_qtl, d.gross_value, d.platform_fee, d.status,
-               d.pickup_by, d.payment_ref, f.name AS fpo_name, f.payee_details
-        FROM deals d JOIN clusters c ON c.id = d.cluster_id
-        JOIN collection_points cp ON cp.id = c.collection_point_id JOIN fpos f ON f.id = cp.fpo_id
-        WHERE d.buyer_id = $1::uuid ORDER BY d.created_at DESC""", who["sub"])
-    return {"deals": [{"id": r["id"], "cluster_id": r["cluster_id"], "qty_qtl": float(r["qty_qtl"]),
-                       "price_per_qtl": float(r["price_per_qtl"]), "gross_value": float(r["gross_value"]),
-                       "platform_fee": float(r["platform_fee"]), "status": r["status"],
-                       "pickup_by": r["pickup_by"].isoformat(), "payment_ref": r["payment_ref"],
-                       "fpo": {"name": r["fpo_name"], "payee_details": r["payee_details"]}} for r in rows]}
+    rows = await db.pool.fetch(DEAL_SQL + " WHERE d.buyer_id = $1::uuid ORDER BY d.created_at DESC", who["sub"])
+    return {"deals": [_deal(r) for r in rows]}
+
+
+@router.get("/deals/{did}/statement")
+async def deal_statement(did: str, who: dict = Depends(require("buyer"))):
+    """One page for the buyer's records: lots with agreed and weighed quantities, amount, platform fee, who to pay."""
+    try:
+        r = await db.pool.fetchrow(DEAL_SQL + " WHERE d.id = $1::uuid AND d.buyer_id = $2::uuid", did, who["sub"])
+    except __import__("asyncpg").DataError:
+        raise ApiError(404, "NOT_FOUND")
+    if not r:
+        raise ApiError(404, "NOT_FOUND")
+    lots = await db.pool.fetch("""SELECT dl.agreed_qtl, dl.actual_qtl FROM deal_lots dl JOIN listings l ON l.id = dl.listing_id
+                                  WHERE dl.deal_id = $1::uuid ORDER BY l.code""", did)
+    org = await db.pool.fetchval("SELECT org_name FROM buyers WHERE id = $1::uuid", who["sub"])
+    return {**_deal(r), "buyer": org, "lots": [{"lot_no": i + 1, "agreed_qtl": float(x["agreed_qtl"]),
+            "weighed_qtl": None if x["actual_qtl"] is None else float(x["actual_qtl"])} for i, x in enumerate(lots)]}
 
 
 @router.post("/deals/{did}/payment-reported")

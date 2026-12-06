@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { api } from "../lib/api";
 import LiveCamera, { type CaptureMeta } from "../components/agent/LiveCamera";
+import DealsTab, { useDealsFeed } from "../components/agent/DealsTab";
 
 // ---------------------------------------------------------------------------
 // Type Definitions
@@ -144,7 +145,10 @@ export default function AgentApp(): React.ReactElement {
   const [loginError, setLoginError] = useState<string | null>(null);
 
   // --- App Navigation ---
-  const [activeTab, setActiveTab] = useState<"clusters" | "inspect" | "history">("clusters");
+  const [activeTab, setActiveTab] = useState<"clusters" | "inspect" | "deals" | "history">("clusters");
+
+  // Deals: live list, unread count (changes while another tab is open)
+  const dealsFeed = useDealsFeed(activeTab === "deals", token);
 
   // --- Network & PWA State ---
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
@@ -686,6 +690,8 @@ export default function AgentApp(): React.ReactElement {
 
       {/* Main Content Area */}
       <main className="flex-1 p-4 space-y-4">
+        {activeTab === "deals" && <DealsTab {...dealsFeed} />}
+
         {/* TAB 1: CLUSTERS WAITING FOR VERIFICATION */}
         {activeTab === "clusters" && (
           <div className="space-y-4">
@@ -1130,6 +1136,23 @@ export default function AgentApp(): React.ReactElement {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
           <span className="text-[11px]">Inspect</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab("deals")}
+          className={`relative flex flex-col items-center space-y-1 py-1 px-3 rounded-xl transition-all ${
+            activeTab === "deals" ? "text-emerald-400 font-semibold" : "text-slate-400 hover:text-slate-200"
+          }`}
+        >
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span className="text-[11px]">Deals</span>
+          {dealsFeed.unread > 0 && (
+            <span className="absolute -top-0.5 right-1 min-w-4 rounded-full bg-rose-500 px-1 text-center text-[10px] font-bold text-white">
+              {dealsFeed.unread}
+            </span>
+          )}
         </button>
 
         <button

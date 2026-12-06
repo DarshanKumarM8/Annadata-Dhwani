@@ -2,3 +2,11 @@
 
 html, body, #root { height: 100%; }
 body { background: #fafaf9; color: #1c1917; -webkit-font-smoothing: antialiased; }
+
+
+/* statement: print only the statement page */
+@media print {
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; left: 0; top: 0; width: 100%; }
+}

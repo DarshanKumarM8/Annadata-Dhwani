@@ -90,6 +90,8 @@ export type DealStatus =
     | "CONFIRMED"
     | "PAYMENT_REPORTED"
     | "PAID"
+    | "PICKED_UP"
+    | "DISPUTED"
     | "CANCELLED";
 
 export interface DealFpo {
@@ -107,6 +109,12 @@ export interface MyDeal {
     status: DealStatus;
     pickup_by: string;
     fpo: DealFpo;
+    cluster_code?: number;
+    crop_name?: string;
+    collection_point?: string;
+    payment_ref?: string | null;
+    cancel_reason?: string | null;
+    timeline?: Record<"confirmed" | "payment_reported" | "paid" | "picked_up" | "cancelled", string | null>;
 }
 
 export function upsertCluster(list: Cluster[], incoming: Cluster): Cluster[] {

@@ -5,6 +5,7 @@ import { useEvents, type WsEvent } from "../lib/ws";
 import { ClusterList } from "../components/buyer/ClusterList";
 import { ClusterDetail } from "../components/buyer/ClusterDetail";
 import { ClusterMap } from "../components/buyer/ClusterMap";
+import { MyBidsTab, MyDealsTab } from "../components/buyer/MyBidsDealsTabs";
 import {
   type BidProgress,
   type Cluster,
@@ -47,6 +48,8 @@ export const Buyer: React.FC = () => {
   const [selectedStatuses, setSelectedStatuses] =
     useState<ClusterStatus[]>(DEFAULT_STATUSES);
   const [selectedCrop, setSelectedCrop] = useState<string>("");
+  const [tab, setTab] = useState<"market" | "bids" | "deals">("market");
+  const [dealsKey, setDealsKey] = useState(0); // bumps when a deal changes so the My deals tab reloads
 
   const fetchClusters = useCallback(async () => {
     try {
@@ -83,7 +86,8 @@ export const Buyer: React.FC = () => {
 
       const dealsMap: Record<string, MyDeal> = {};
       (dealsRes.deals || []).forEach((d: MyDeal) => {
-        dealsMap[d.cluster_id] = d;
+        const have = dealsMap[d.cluster_id];
+        if (!have || (have.status === "CANCELLED" && d.status !== "CANCELLED")) dealsMap[d.cluster_id] = d;
       });
       setMyDeals(dealsMap);
     } catch (err) {
@@ -227,16 +231,23 @@ export const Buyer: React.FC = () => {
           break;
         }
         case "deal.updated": {
-          const { deal_id, status } = p;
+          const { deal_id, status, qty_qtl, gross_value, platform_fee } = p;
           setMyDeals((prev) => {
             const next = { ...prev };
             Object.keys(next).forEach((cid) => {
               if (next[cid].id === deal_id) {
-                next[cid] = { ...next[cid], status };
+                // pickup changes the quantity and amount: keep the numbers the event carries
+                next[cid] = {
+                  ...next[cid],
+                  status,
+                  ...(qty_qtl !== undefined ? { qty_qtl, gross_value, platform_fee } : {}),
+                };
               }
             });
             return next;
           });
+          setDealsKey((k) => k + 1);
+          if (status === "CANCELLED") fetchBidsAndDeals();
           break;
         }
       }
@@ -337,8 +348,40 @@ export const Buyer: React.FC = () => {
         </div>
       </header>
 
+      <div className="border-b border-slate-200 bg-white print:hidden">
+        <div className="mx-auto flex max-w-[1400px] gap-1 px-4">
+          {([["market", "Market"], ["bids", "My bids"], ["deals", "My deals"]] as const).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setTab(k)}
+              className={`px-4 py-2.5 text-sm font-semibold ${tab === k ? "border-b-2 border-emerald-700 text-emerald-800" : "text-slate-500 hover:text-slate-800"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tab === "bids" && (
+        <main className="mx-auto w-full max-w-[1400px] flex-1 p-4">
+          <MyBidsTab
+            clusters={clusters}
+            onOpen={(id) => {
+              setSelectedId(id);
+              setTab("market");
+            }}
+          />
+        </main>
+      )}
+      {tab === "deals" && (
+        <main className="mx-auto w-full max-w-[1400px] flex-1 p-4">
+          <MyDealsTab refreshKey={dealsKey} />
+        </main>
+      )}
+
       {/* Main 2-Column Content (1280px desktop layout) */}
-      <main className="flex-1 max-w-[1400px] w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <main className={`flex-1 max-w-[1400px] w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 ${tab === "market" ? "" : "hidden"}`}>
         {/* Left Column: Map + Cluster List (5 cols) */}
         <div className="lg:col-span-5 flex flex-col gap-3 h-[calc(100vh-88px)]">
           <ClusterMap

@@ -10,7 +10,7 @@ CLUSTER_SQL = """
 SELECT c.id::text AS id, c.code, c.crop_code, cr.name_en AS crop_name, d.name AS district,
        cp.name AS cp_name, ST_Y(cp.geog::geometry) AS lat, ST_X(cp.geog::geometry) AS lon,
        c.status, c.total_qtl, c.listing_count, c.min_ask, c.wavg_ask, c.grade, c.bidding_ends_at,
-       c.version, c.best_bid_id, b.price_per_qtl AS best_price, b.buyer_id AS best_buyer,
+       c.version, c.urgency, c.urgency_level, c.best_bid_id, b.price_per_qtl AS best_price, b.buyer_id AS best_buyer,
        (SELECT '/media/v/' || regexp_replace(v.photo_path, '^.*[/\\\\]', '')
           FROM verifications v WHERE v.cluster_id = c.id) AS photo_url
 FROM clusters c
@@ -40,7 +40,8 @@ def shape(r, buyer_id=None) -> dict:
             "min_ask": _f(r["min_ask"]), "wavg_ask": _f(r["wavg_ask"]), "grade": r["grade"],
             "photo_url": r["photo_url"],
             "bidding_ends_at": r["bidding_ends_at"].isoformat() if r["bidding_ends_at"] else None,
-            "best_bid": best, "version": r["version"]}
+            "best_bid": best, "version": r["version"],
+            "urgency": _f(r["urgency"]), "urgency_level": r["urgency_level"]}
 
 
 async def cluster_view(conn, cluster_id, buyer_id=None) -> dict | None:

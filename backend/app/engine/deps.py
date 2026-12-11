@@ -83,6 +83,15 @@ class PgDeps:
     async def withdraw(self, farmer_id, listing_id) -> str:
         return await clustering.withdraw_listing(self.pool, farmer_id, listing_id)
 
+    async def get_advice(self, farmer_id, crop: str) -> dict | None:
+        """Sell-or-hold result for the keypad. Never raises: None means "no advice" and the farmer is told so."""
+        try:
+            from ..services import advisor
+            return await advisor.advise(self.pool, crop=crop, farmer_id=farmer_id)
+        except Exception:
+            log.exception("advice failed")
+            return None
+
     async def get_floor(self, district: str, crop: str) -> dict | None:
         """P4's services/pricing.get_floor when merged; until then read the cached floor:* key. Never raises."""
         try:

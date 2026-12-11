@@ -1,4 +1,5 @@
 // frontend/src/components/buyer/ClusterDetail.tsx
+import AdviceCard from "../AdviceCard";
 import React, { useEffect, useState } from "react";
 import {
     type BidProgress,
@@ -164,6 +165,7 @@ export const ClusterDetail: React.FC<ClusterDetailProps> = ({
 
             {/* Main Content Body */}
             <div className="p-5 overflow-y-auto space-y-5 flex-1">
+                <AdviceCard clusterId={detail.id} />
                 {/* Price Reference & FPO Verification Photo Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {/* Price Reference Box */}

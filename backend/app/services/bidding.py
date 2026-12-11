@@ -18,7 +18,7 @@ import asyncpg
 from .. import db
 from ..api.auth import ApiError
 from ..config import settings
-from . import callwindow, clustering, events, jobs, views
+from . import callwindow, clustering, events, jobs, urgency, views
 
 log = logging.getLogger("bidding")
 MIN_STEP = Decimal(10)
@@ -228,7 +228,7 @@ async def _fail_round(conn, c, b, seqs) -> str:
     if failed <= 1:
         await conn.execute("""UPDATE clusters SET status = 'BIDDING', best_bid_id = NULL, version = version + 1,
                               bidding_ends_at = now() + $2, updated_at = now() WHERE id = $1""",
-                           c["id"], timedelta(seconds=settings.auction_s))
+                           c["id"], await urgency.window_for(conn, c["id"]))
     else:
         await conn.execute("UPDATE clusters SET status = 'NO_BID', best_bid_id = NULL, version = version + 1, "
                            "updated_at = now() WHERE id = $1", c["id"])

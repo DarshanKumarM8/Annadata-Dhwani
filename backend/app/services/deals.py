@@ -10,7 +10,7 @@ import asyncpg
 
 from ..api.auth import ApiError
 from ..config import settings
-from . import clustering, events, views
+from . import clustering, events, urgency, views
 from .bidding import FEE_RATE
 
 MAX_STRIKES = 3
@@ -139,7 +139,7 @@ async def _cancel(conn, deal, k, reason: str, strike: bool, seqs: list[int]) -> 
         suspended = s["status"] == "SUSPENDED"
     await conn.execute("""UPDATE clusters SET status = 'BIDDING', best_bid_id = NULL, version = version + 1,
                           bidding_ends_at = now() + $2, updated_at = now() WHERE id = $1""",
-                       deal["cluster_id"], timedelta(seconds=settings.auction_s))
+                       deal["cluster_id"], await urgency.window_for(conn, deal["cluster_id"]))
     await clustering.recompute_cluster(conn, deal["cluster_id"])
     seqs.append(await events.emit(conn, "cluster.updated", await views.cluster_view(conn, deal["cluster_id"])))
     await _emit_deal(conn, deal, seqs)

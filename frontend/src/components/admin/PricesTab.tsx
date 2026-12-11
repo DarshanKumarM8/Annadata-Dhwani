@@ -4,7 +4,7 @@ import { api } from "../../lib/api";
 import { btn, btn2, input, inr, Msg, Pill, Table, useAct, useLoad, when } from "./ui";
 
 export default function PricesTab() {
-  const { data, error, reload } = useLoad<{ prices: any[] }>("/api/admin/prices/status");
+  const { data, error, reload } = useLoad<{ prices: any[]; runs: any[] }>("/api/admin/prices/status");
   const { msg, run } = useAct(reload);
   const [busy, setBusy] = useState(false);
   const [m, setM] = useState({ district_code: "", crop_code: "", market: "", modal_price: "", price_date: new Date().toISOString().slice(0, 10), source_note: "" });
@@ -19,14 +19,18 @@ export default function PricesTab() {
       </div>
       {error && <p className="text-red-700">{error}</p>}
       <Msg m={msg} />
-      <Table head={["District", "Crop", "Newest price", "Last fetched", "Prices (7 days)", "Floor basis", "Floor (₹/q)"]}>
+      <p className="mb-2 text-xs text-stone-600">
+        Scheduled runs (10:30 and 14:30 IST):{" "}
+        {data?.runs.length ? data.runs.slice(0, 4).map((r) => <span key={r.run_date + r.slot} className="mr-2">{r.run_date} {r.slot} <Pill text={r.ok ? "ok" : `failed (${r.attempts})`} tone={r.ok ? "ok" : "bad"} /></span>) : "none yet"}
+      </p>
+      <Table head={["District", "Crop", "Newest price", "Last fetched", "Days of data (90 d)", "Prices (7 days)", "Floor basis", "Floor (₹/q)"]}>
         {data?.prices.map((p) => {
           const a = age(p.last_price_date);
           return (
             <tr key={p.district_code + p.crop_code}>
               <td className="px-2 py-1">{p.district}</td><td className="px-2">{p.crop}</td>
               <td className="px-2">{p.last_price_date ?? "none"} {a != null && <Pill text={`${a} d old`} tone={a <= 2 ? "ok" : a <= 7 ? "warn" : "bad"} />}</td>
-              <td className="px-2 text-xs">{when(p.last_fetched)}</td><td className="px-2">{p.prices_7d}</td>
+              <td className="px-2 text-xs">{when(p.last_fetched)}</td><td className="px-2">{p.days_of_data}</td><td className="px-2">{p.prices_7d}</td>
               <td className="px-2 text-xs">{p.floor_basis ?? "no floor"}</td><td className="px-2">{inr(p.afpp)}</td>
             </tr>
           );

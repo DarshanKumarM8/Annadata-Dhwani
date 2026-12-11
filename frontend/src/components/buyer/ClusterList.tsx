@@ -73,7 +73,8 @@ export const ClusterList: React.FC<ClusterListProps> = ({
             selectedStatuses.length === 0 || selectedStatuses.includes(c.status);
         const cropOk = !selectedCrop || c.crop_code === selectedCrop;
         return statusOk && cropOk;
-    });
+    }).sort((a, b) => (b.urgency ?? 0) - (a.urgency ?? 0) || a.code - b.code);   // most urgent (oldest stock for its shelf life) first
+    const URG: Record<string, string> = { MEDIUM: "bg-yellow-100 text-yellow-800", HIGH: "bg-orange-200 text-orange-900", CRITICAL: "bg-red-600 text-white" };
 
     return (
         <div className="flex flex-col h-full bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
@@ -148,6 +149,11 @@ export const ClusterList: React.FC<ClusterListProps> = ({
                                             <h3 className="text-base font-bold text-slate-900">
                                                 {c.crop_name}
                                             </h3>
+                                            {c.urgency_level && URG[c.urgency_level] && (
+                                                <span className={`text-xs font-bold px-2 py-0.5 rounded ${URG[c.urgency_level]}`}>
+                                                    {c.urgency_level === "CRITICAL" ? "Sell now" : c.urgency_level === "HIGH" ? "Urgent" : "Ageing"}
+                                                </span>
+                                            )}
                                             {c.grade && (
                                                 <span className="text-xs font-bold px-2 py-0.5 rounded bg-emerald-700 text-white">
                                                     Grade {c.grade}

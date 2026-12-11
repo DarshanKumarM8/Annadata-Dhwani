@@ -631,3 +631,114 @@ proxy_gone:
   kn: ಕ್ಷಮಿಸಿ, ಈ ಪಟ್ಟಿ ಈಗ ಲಭ್ಯವಿಲ್ಲ. ಧನ್ಯವಾದಗಳು.
   hi: क्षमा करें, यह सूची अब उपलब्ध नहीं है। धन्यवाद।
   reviewed: false
+main_menu_v3:
+  en: Press one to list a new crop. Press two to hear the status of your crops. Press
+    three to withdraw a crop. Press four for market advice. Press zero for a helper.
+  kn: ಹೊಸ ಬೆಳೆ ಪಟ್ಟಿ ಮಾಡಲು 1 ಒತ್ತಿರಿ. ನಿಮ್ಮ ಬೆಳೆಗಳ ಸ್ಥಿತಿ ಕೇಳಲು 2 ಒತ್ತಿರಿ. ಬೆಳೆ ಹಿಂತೆಗೆದುಕೊಳ್ಳಲು
+    3 ಒತ್ತಿರಿ. ಮಾರುಕಟ್ಟೆ ಸಲಹೆಗಾಗಿ 4 ಒತ್ತಿರಿ. ಸಹಾಯಕ್ಕಾಗಿ 0 ಒತ್ತಿರಿ.
+  hi: नई फसल दर्ज करने के लिए 1 दबाएं। अपनी फसलों की स्थिति सुनने के लिए 2 दबाएं।
+    फसल वापस लेने के लिए 3 दबाएं। बाजार की सलाह के लिए 4 दबाएं। सहायक के लिए 0 दबाएं।
+  reviewed: false
+advice_none:
+  en: Sorry, there is no price information for this crop right now.
+  kn: ಕ್ಷಮಿಸಿ, ಈ ಬೆಳೆಗೆ ಈಗ ಬೆಲೆ ಮಾಹಿತಿ ಇಲ್ಲ.
+  hi: क्षमा करें, इस फसल की कीमत की जानकारी अभी उपलब्ध नहीं है।
+  reviewed: false
+advice_intro:
+  en: Market advice for
+  kn: 'ಮಾರುಕಟ್ಟೆ ಸಲಹೆ:'
+  hi: 'बाजार की सलाह:'
+  reviewed: false
+advice_here_pre:
+  en: Selling at your local yard today pays about
+  kn: ಇಂದು ನಿಮ್ಮ ಸ್ಥಳೀಯ ಯಾರ್ಡ್‌ನಲ್ಲಿ ಮಾರಿದರೆ ಸುಮಾರು
+  hi: आज अपने स्थानीय यार्ड में बेचने पर लगभग
+  reviewed: false
+advice_nearby_pre:
+  en: A market
+  kn: ಒಂದು ಮಾರುಕಟ್ಟೆ
+  hi: एक बाजार
+  reviewed: false
+advice_nearby_mid:
+  en: kilometres away pays about
+  kn: ಕಿಲೋಮೀಟರ್ ದೂರದಲ್ಲಿ ಸುಮಾರು
+  hi: किलोमीटर दूर लगभग
+  reviewed: false
+advice_trend_rising:
+  en: Prices have been rising.
+  kn: ಬೆಲೆಗಳು ಏರುತ್ತಿವೆ.
+  hi: कीमतें बढ़ रही हैं।
+  reviewed: false
+advice_trend_flat:
+  en: Prices have been steady.
+  kn: ಬೆಲೆಗಳು ಸ್ಥಿರವಾಗಿವೆ.
+  hi: कीमतें स्थिर हैं।
+  reviewed: false
+advice_trend_falling:
+  en: Prices have been falling.
+  kn: ಬೆಲೆಗಳು ಇಳಿಯುತ್ತಿವೆ.
+  hi: कीमतें गिर रही हैं।
+  reviewed: false
+advice_trend_unknown:
+  en: There is not enough price history to tell the trend.
+  kn: ಬೆಲೆಯ ಪ್ರವೃತ್ತಿ ಹೇಳಲು ಸಾಕಷ್ಟು ಮಾಹಿತಿ ಇಲ್ಲ.
+  hi: रुझान बताने के लिए पर्याप्त कीमत का इतिहास नहीं है।
+  reviewed: false
+advice_rec_sell_here:
+  en: We suggest you sell now.
+  kn: ನೀವು ಈಗಲೇ ಮಾರಲು ನಾವು ಸೂಚಿಸುತ್ತೇವೆ.
+  hi: हम सलाह देते हैं कि आप अभी बेचें।
+  reviewed: false
+advice_rec_sell_at:
+  en: We suggest you sell at the nearby market.
+  kn: ಹತ್ತಿರದ ಮಾರುಕಟ್ಟೆಯಲ್ಲಿ ಮಾರಲು ನಾವು ಸೂಚಿಸುತ್ತೇವೆ.
+  hi: हम सलाह देते हैं कि आप नजदीकी बाजार में बेचें।
+  reviewed: false
+advice_rec_hold_pre:
+  en: We suggest you hold for
+  kn: 'ನೀವು ಇಷ್ಟು ದಿನ ಕಾಯಲು ನಾವು ಸೂಚಿಸುತ್ತೇವೆ:'
+  hi: 'हम सलाह देते हैं कि आप इतने दिन रुकें:'
+  reviewed: false
+advice_rec_hold_mid:
+  en: days. You could then get about
+  kn: ದಿನಗಳು. ಆಗ ನಿಮಗೆ ಸುಮಾರು
+  hi: दिन। तब आपको लगभग
+  reviewed: false
+advice_range_pre:
+  en: It could be anywhere between
+  kn: ಇದು ಇದರ ನಡುವೆ ಇರಬಹುದು
+  hi: यह इसके बीच हो सकता है
+  reviewed: false
+advice_range_and:
+  en: and
+  kn: ಮತ್ತು
+  hi: और
+  reviewed: false
+advice_conf_low:
+  en: We are not very sure about this.
+  kn: ಇದರ ಬಗ್ಗೆ ನಮಗೆ ಹೆಚ್ಚು ಖಚಿತತೆ ಇಲ್ಲ.
+  hi: हमें इस पर ज्यादा भरोसा नहीं है।
+  reviewed: false
+advice_conf_medium:
+  en: We are fairly sure about this.
+  kn: ಇದರ ಬಗ್ಗೆ ನಮಗೆ ಸಾಕಷ್ಟು ಖಚಿತತೆ ಇದೆ.
+  hi: हमें इस पर काफी भरोसा है।
+  reviewed: false
+advice_conf_high:
+  en: We are quite sure about this.
+  kn: ಇದರ ಬಗ್ಗೆ ನಮಗೆ ಹೆಚ್ಚಿನ ಖಚಿತತೆ ಇದೆ.
+  hi: हमें इस पर पूरा भरोसा है।
+  reviewed: false
+advice_forecast:
+  en: This is a forecast, not a promise. You decide.
+  kn: ಇದು ಅಂದಾಜು, ಭರವಸೆ ಅಲ್ಲ. ತೀರ್ಮಾನ ನಿಮ್ಮದು.
+  hi: यह एक अनुमान है, वादा नहीं। फैसला आपका है।
+  reviewed: false
+advice_options:
+  en: Press 1 to list now. Press 2 to hear about storing and borrowing. Press 9 to
+    repeat.
+  kn: ಈಗ ಪಟ್ಟಿ ಮಾಡಲು 1 ಒತ್ತಿರಿ. ಸಂಗ್ರಹಣೆ ಮತ್ತು ಸಾಲದ ಬಗ್ಗೆ ಕೇಳಲು 2 ಒತ್ತಿರಿ. ಮತ್ತೆ ಕೇಳಲು
+    9 ಒತ್ತಿರಿ.
+  hi: अभी सूची बनाने के लिए 1 दबाएं। भंडारण और ऋण के बारे में सुनने के लिए 2 दबाएं।
+    दोबारा सुनने के लिए 9 दबाएं।
+  reviewed: false

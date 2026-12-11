@@ -42,6 +42,8 @@ export interface Cluster {
     bidding_ends_at: string | null;
     best_bid: BestBid | null;
     version: number;
+    urgency?: number | null;
+    urgency_level?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 }
 
 export interface ClusterLot {

@@ -11,8 +11,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from . import cache, db, migrate
 from .config import ROOT, production_problems, settings
 from .engine.deps import PgDeps
-from .api import admin, agent, agent_ui, auth, buyer, clusters, ops, ws
-from .services import bidding, errlog, jobs, sweeper
+from .api import admin, advice, agent, agent_ui, auth, buyer, clusters, ops, ws
+from .services import bidding, errlog, jobs, scheduler, sweeper
 from .telephony import exotel, sim
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -34,7 +34,7 @@ async def _ensure_prices() -> None:
 async def _warm_prompts() -> None:
     """Mix the prompts every call starts with, so the first caller of the day does not wait for audio to be built."""
     from .engine.audio_shim import mix_url
-    sets = [["welcome", "kn:lang_option", "hi:lang_option", "en:lang_option"], ["consent"], ["main_menu_v2"], ["ask_qty"],
+    sets = [["welcome", "kn:lang_option", "hi:lang_option", "en:lang_option"], ["consent"], ["main_menu_v3"], ["ask_qty"],
             ["crop_menu_intro", "cropkey_ragi_1", "cropkey_paddy_common_2", "cropkey_maize_3", "helper_key_0"]]
     try:
         for lang in ("kn", "hi", "en"):
@@ -64,6 +64,7 @@ async def lifespan(app: FastAPI):
     hub = asyncio.create_task(ws.hub.run())
     auctions = asyncio.create_task(bidding.run())
     worker = asyncio.create_task(jobs.run())
+    sched = asyncio.create_task(scheduler.run())
     yield
     warm.cancel()
     prices.cancel()
@@ -71,6 +72,7 @@ async def lifespan(app: FastAPI):
     hub.cancel()
     auctions.cancel()
     worker.cancel()
+    sched.cancel()
     await cache.close()
     await db.close()
 
@@ -81,6 +83,7 @@ app.include_router(sim.router)
 app.include_router(exotel.router)
 app.include_router(ops.router)
 app.include_router(admin.router)
+app.include_router(advice.router)
 app.include_router(auth.router)
 app.include_router(clusters.router)
 app.include_router(buyer.router)
@@ -146,6 +149,8 @@ async def health():
         out["redis"] = "ok"
         age = await db.pool.fetchval("SELECT current_date - max(price_date) FROM mandi_prices")
         out["price_age_days"] = age
+        if age is None or age > scheduler.STALE_DAYS:
+            out["alarms"] = ["PRICES_STALE"]               # the daily price runs are failing: farmers get old reference prices
     except Exception:
         return JSONResponse(out, status_code=503)
     return out

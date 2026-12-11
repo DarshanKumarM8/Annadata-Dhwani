@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import LiveCamera, { type CaptureMeta } from "../components/agent/LiveCamera";
 import DealsTab, { useDealsFeed } from "../components/agent/DealsTab";
 import FarmersTab from "../components/agent/FarmersTab";
+import AdviceCard from "../components/AdviceCard";
 import HelperTab, { useHelperFeed } from "../components/agent/HelperTab";
 
 // ---------------------------------------------------------------------------
@@ -865,6 +866,7 @@ export default function AgentApp(): React.ReactElement {
               </div>
             ) : (
               <form onSubmit={handleSubmitVerification} className="space-y-4">
+                <AdviceCard clusterId={clusterDetail.id} dark />
                 {/* Cluster Metadata Card */}
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow space-y-3">
                   <div className="flex justify-between items-start">

@@ -12,7 +12,7 @@ from .. import cache, db
 from ..config import settings
 from ..telephony import base as telephony
 from ..services import deals as deal_svc
-from ..services import events, helper, views
+from ..services import events, helper, urgency, views
 from .auth import ApiError, make_token, require
 
 router = APIRouter(prefix="/api")
@@ -116,7 +116,7 @@ async def verification(cid: str, photo: UploadFile = File(...), grade: str = For
             ends = await conn.fetchval("""UPDATE clusters SET status = $2, grade = $3, version = version + 1,
                     bidding_ends_at = CASE WHEN $2 = 'BIDDING' THEN now() + $4 ELSE NULL END, updated_at = now()
                     WHERE id = $1 RETURNING bidding_ends_at""", c["id"], status,
-                                       None if grade == "REJECT" else grade, timedelta(seconds=settings.auction_s))
+                                       None if grade == "REJECT" else grade, await urgency.window_for(conn, c["id"]))
             seqs.append(await events.emit(conn, "cluster.updated", await views.cluster_view(conn, c["id"])))
     except asyncpg.DataError:
         raise ApiError(404, "NOT_FOUND")

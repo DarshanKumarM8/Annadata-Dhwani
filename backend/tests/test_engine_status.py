@@ -34,7 +34,7 @@ class D(FakeDeps):
 
 async def test_main_menu_has_the_new_keys():
     acts, _ = await walk(D(), [])
-    assert acts[0].state == "MAIN" and acts[0].clips == ["main_menu_v2"] and acts[0].max_digits == 1
+    assert acts[0].state == "MAIN" and acts[0].clips == ["main_menu_v3"] and acts[0].max_digits == 1
 
 
 async def test_status_reads_every_state():

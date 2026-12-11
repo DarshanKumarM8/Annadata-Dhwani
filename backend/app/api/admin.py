@@ -398,10 +398,14 @@ async def prices_status(_: dict = admin):
                max(m.price_date) AS last_price_date, max(m.fetched_at) AS last_fetched,
                count(m.id) FILTER (WHERE m.price_date > current_date - 7) AS prices_7d,
                (SELECT p.basis FROM price_floors p WHERE p.district_code = d.code AND p.crop_code = c.code ORDER BY p.as_of DESC LIMIT 1) AS floor_basis,
-               (SELECT p.afpp FROM price_floors p WHERE p.district_code = d.code AND p.crop_code = c.code ORDER BY p.as_of DESC LIMIT 1) AS afpp
+               (SELECT p.afpp FROM price_floors p WHERE p.district_code = d.code AND p.crop_code = c.code ORDER BY p.as_of DESC LIMIT 1) AS afpp,
+               (current_date - max(m.price_date)) AS age_days,
+               count(DISTINCT m.price_date) FILTER (WHERE m.price_date > current_date - 90) AS days_of_data
         FROM districts d CROSS JOIN crops c LEFT JOIN mandi_prices m ON m.district_code = d.code AND m.crop_code = c.code
         GROUP BY d.code, d.name, c.code, c.name_en ORDER BY d.name, c.name_en""")
-    return {"prices": [_j(r) for r in rows]}
+    runs = await db.pool.fetch("""SELECT run_date, slot, ok, attempts, floors, error, finished_at FROM price_runs
+                                  ORDER BY run_date DESC, slot DESC LIMIT 8""")
+    return {"prices": [_j(r) | {"stale": r["age_days"] is None or r["age_days"] > 2} for r in rows], "runs": [_j(r) for r in runs]}
 
 
 @router.post("/prices/refresh")

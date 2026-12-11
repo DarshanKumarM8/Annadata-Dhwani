@@ -25,6 +25,7 @@ SPEC: dict[str, tuple[int, str, int]] = {
     "PRICE": (5, "#", 10),
     "GUARD": (1, "", 8),
     "FINAL": (1, "", 8),
+    "ADVICE": (1, "", 10),
     "OFFER": (1, "", 8),
     "OFFER_CONFIRM": (1, "", 8),
     "PROXY_READBACK": (1, "", 10),
@@ -60,6 +61,27 @@ def _status_row(r: dict) -> list[str]:
     return head + ["st_expired" if r["state"] == "EXPIRED" else "st_waiting"]
 
 
+def advice_clips(crop: str, a: dict) -> list[str]:
+    """Spoken market advice: today's price here, the best other market, the trend, the recommendation with its range, how sure we are."""
+    o = {x["kind"]: x for x in a["options"]}
+    out = ["advice_intro", f"crop_{crop}", "advice_here_pre", *_num(o["SELL_HERE"]["net_per_qtl"]), "rupees_per_qtl"]
+    if "SELL_AT" in o:
+        s = o["SELL_AT"]
+        out += ["advice_nearby_pre", *_num(s["distance_km"]), "advice_nearby_mid", *_num(s["net_per_qtl"]), "rupees_per_qtl"]
+    codes = a["reason_codes"]
+    out.append("advice_trend_rising" if "RISING_TREND" in codes else "advice_trend_falling" if "FALLING_TREND" in codes
+               else "advice_trend_flat" if "FLAT_TREND" in codes else "advice_trend_unknown")
+    rec = a["recommendation"]
+    if rec == "HOLD":
+        h = o["HOLD"]
+        out += ["advice_rec_hold_pre", *_num(h["days"]), "advice_rec_hold_mid", *_num(h["expected_net_per_qtl"]), "rupees_per_qtl",
+                "advice_range_pre", *_num(h["range"][0]), "rupees_per_qtl", "advice_range_and", *_num(h["range"][1]), "rupees_per_qtl"]
+    else:
+        out.append("advice_rec_sell_at" if rec == "SELL_AT" else "advice_rec_sell_here")
+    out += [f"advice_conf_{a['confidence'].lower()}", "advice_forecast", "advice_options"]
+    return out
+
+
 def clips_for(state: str, s: dict) -> list[str]:
     d = s["data"]
     floor = d.get("floor")
@@ -68,7 +90,9 @@ def clips_for(state: str, s: dict) -> list[str]:
     if state == "CONSENT":
         return ["consent"]
     if state == "MAIN":
-        return ["main_menu_v2"]
+        return ["main_menu_v3"]
+    if state == "ADVICE":
+        return advice_clips(d["crop"], d["advice_result"])
     if state == "STATUS":
         rows = d.get("rows", [])
         if not rows:

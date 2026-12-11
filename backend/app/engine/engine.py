@@ -19,7 +19,7 @@ log = logging.getLogger("engine")
 MAX_RETRIES = 2
 REPEAT_KEY = "8"
 # QTY is not here on purpose: a lone 8 is a valid quantity there. At PRICE a lone 8 can never be a price (minimum is in the thousands).
-REPEATABLE = {"STATUS", "QTY_CONFIRM", "PRICE", "GUARD", "FINAL", "PROXY_READBACK"}
+REPEATABLE = {"ADVICE", "STATUS", "QTY_CONFIRM", "PRICE", "GUARD", "FINAL", "PROXY_READBACK"}
 FAIL_TICKET_THRESHOLD = 3
 
 
@@ -40,6 +40,7 @@ async def _enter(deps, s: dict, state: str, prefix: list[str] | None = None) -> 
     s["state"], s["retries"] = state, 0
     d = s["data"]
     if state == "CROP":
+        d.pop("advice", None)
         d["menu"] = await deps.crop_menu(s["district_code"], date.today().month, s["farmer_id"])
         d["page"] = 0
     elif state == "STATUS":
@@ -172,8 +173,23 @@ async def _apply(deps, s: dict, digits: str) -> Action | None:
             if not s["data"]["lots"]:            # nothing live to withdraw: say so and go back
                 return await _home(deps, s, ["nothing_to_withdraw"])
             return act
+        if one == "4":                       # market advice: pick the crop first
+            act = await _enter(deps, s, "CROP")
+            s["data"]["advice"] = True
+            return act
         if one == "0":
             return await _enter(deps, s, "HELP")
+        return None
+
+    if st == "ADVICE":
+        if one == "9":
+            return flows.build("ADVICE", s)
+        if one == "1":
+            if await deps.has_live_listing(s["farmer_id"], d["crop"]):
+                return await _enter(deps, s, "MAIN", ["already_listed"])
+            d["crop_info"] = await deps.get_crop(d["crop"])
+            d.pop("advice_result", None)
+            return await _enter(deps, s, "QTY")
         return None
 
     if st == "STATUS":
@@ -214,6 +230,13 @@ async def _apply(deps, s: dict, digits: str) -> Action | None:
         if not (one.isdigit() and 1 <= int(one) <= len(shown)):
             return None
         crop = shown[int(one) - 1]
+        if d.get("advice"):                  # asked for advice, not to list
+            d.pop("advice", None)
+            d["advice_result"] = await deps.get_advice(s["farmer_id"], crop)
+            d["crop"] = crop
+            if not d["advice_result"]:
+                return await _home(deps, s, ["advice_none"])
+            return await _enter(deps, s, "ADVICE")
         if await deps.has_live_listing(s["farmer_id"], crop):
             return await _enter(deps, s, "MAIN", ["already_listed"])
         d["crop"] = crop

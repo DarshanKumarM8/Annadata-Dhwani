@@ -191,6 +191,28 @@ async def place_call(phone: str, job: dict) -> bool:
     return True
 
 
+async def bridge(agent_phone: str, farmer_phone: str, ticket_id: str) -> bool:
+    """Masked two-number call: Exotel rings the agent first, then the farmer, and joins them. Both phones show the ExoPhone
+    number as the caller, so neither learns the other's number. True if Exotel accepted the request."""
+    s = settings
+    if not (s.exotel_sid and s.exotel_api_key and s.exotel_api_token and s.exophone):
+        log.error("Exotel is not fully configured (sid, key, token and ExoPhone are needed)")
+        return False
+    form = {"From": agent_phone, "To": farmer_phone, "CallerId": s.exophone, "CallType": "trans",
+            "TimeLimit": str(s.call_cap_s), "TimeOut": "30", "CustomField": f"bridge:{ticket_id}"}
+    url = f"https://{s.exotel_api_host}/v1/Accounts/{s.exotel_sid}/Calls/connect.json"
+    try:
+        async with _client() as c:
+            r = await c.post(url, data=form, auth=(s.exotel_api_key, s.exotel_api_token))
+        if r.status_code >= 300:
+            log.error("Exotel bridge refused: HTTP %s %s", r.status_code, r.text[:200])
+            return False
+    except Exception:
+        log.exception("Exotel bridge failed")
+        return False
+    return True
+
+
 # ---------------------------------------------------------------- inbound webhooks
 
 @router.api_route("/missed", methods=["GET", "POST"])
@@ -262,7 +284,7 @@ async def _start(deps, phone: str, sid: str, job: dict | None) -> Action:
         if job:
             await jobs.mark_in_call(job["id"])
         ev = Event(kind="start", call_id=sid, event_id=f"{sid}:g1", provider="exotel",
-                   job=job if job and job["kind"] == "BID_OFFER" else None)
+                   job=job if job and job["kind"] in ("BID_OFFER", "PROXY_CONFIRM") else None)
         a = await process(deps, phone, ev)
         if a.hangup_now:
             a = Action(clips=["bye"], hangup=True)

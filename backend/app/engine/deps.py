@@ -6,7 +6,7 @@ import time
 
 from .. import cache
 from ..config import settings
-from ..services import clustering
+from ..services import clustering, helper
 
 log = logging.getLogger("deps")
 CONSENT_VERSION = "v1"
@@ -123,13 +123,16 @@ class PgDeps:
 
     async def open_ticket(self, phone: str, farmer_id, reason: str) -> str:
         """Open (or reuse) the helper ticket; returns the 2-digit code the IVR speaks. D3 adds expiry/use rules."""
-        code = f"{random.randint(10, 99)}"
-        await self.pool.execute("""
-            INSERT INTO triage_tickets (phone, farmer_id, reason, verbal_code, code_expires_at)
-            VALUES ($1, $2::uuid, $3, $4, now() + interval '24 hours') ON CONFLICT DO NOTHING""",
-                                phone, farmer_id, reason, code)
-        return await self.pool.fetchval("""SELECT verbal_code FROM triage_tickets
-                       WHERE phone = $1 AND status IN ('OPEN','ASSIGNED')""", phone)
+        return await helper.open_ticket(self.pool, phone, farmer_id, reason, f"{random.randint(10, 99)}")
+
+    async def get_proxy(self, listing_id: str) -> dict | None:
+        return await helper.proxy_for_call(self.pool, listing_id)
+
+    async def proxy_confirm(self, listing_id: str) -> str:
+        return await helper.proxy_confirm(self.pool, listing_id)
+
+    async def proxy_reject(self, listing_id: str) -> str:
+        return await helper.proxy_reject(self.pool, listing_id)
 
     async def record_failure(self, phone: str) -> int:
         """Count a failed call (24 h window) and return the running total."""

@@ -2,11 +2,12 @@
 
 SPEC gives the input collection rule per state. build() turns a session into the clips for that state.
 BID_OFFER (D6): OFFER, OFFER_CONFIRM, DONE_OFFER.
+PROXY_CONFIRM (D4.3): PROXY_READBACK, DONE_PROXY.
 """
 from .actions import Action
 from .audio_shim import digit_clips
 
-TERMINAL = {"DONE", "DONE_OFFER", "HELP", "BYE", "NOT_REGISTERED"}
+TERMINAL = {"DONE", "DONE_OFFER", "DONE_PROXY", "HELP", "BYE", "NOT_REGISTERED"}
 RESUMABLE = {"QTY", "QTY_CONFIRM", "PRICE", "GUARD", "FINAL"}
 GUARD_FACTOR = 0.97   # below afpp * 0.97 the guardrail fires
 
@@ -26,6 +27,7 @@ SPEC: dict[str, tuple[int, str, int]] = {
     "FINAL": (1, "", 8),
     "OFFER": (1, "", 8),
     "OFFER_CONFIRM": (1, "", 8),
+    "PROXY_READBACK": (1, "", 10),
 }
 
 
@@ -110,7 +112,16 @@ def clips_for(state: str, s: dict) -> list[str]:
         return ["offer_confirm"]
     if state == "DONE_OFFER":
         return ["offer_done"]
+    if state == "PROXY_READBACK":
+        p = d["proxy"]
+        return ["proxy_intro", f"crop_{p['crop']}", *_qty(p["qty"]), "at_price", *_num(p["price"]), "rupees_per_qtl", "proxy_confirm_keys"]
+    if state == "DONE_PROXY":
+        return ["proxy_done"]
     if state == "BYE":
+        if d.get("proxy_declined"):
+            return ["proxy_declined"]
+        if d.get("proxy_gone"):
+            return ["proxy_gone"]
         if d.get("offer_closed"):
             return ["offer_closed"]
         return ["offer_rejected"] if d.get("offer_rejected") else ["bye"]

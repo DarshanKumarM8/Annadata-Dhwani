@@ -128,8 +128,15 @@ async def expire_listings(pool) -> dict:
               AND c.status IN ('OPEN','READY','NO_BID','FAILED') RETURNING l.cluster_id""")
         n_active = len(rows)
         rows2 = await conn.fetch("""UPDATE listings SET status = 'EXPIRED'
-            WHERE status = 'PENDING_CONFIRM' AND created_at <= now() - interval '48 hours' RETURNING cluster_id""")
+            WHERE status = 'PENDING_CONFIRM' AND created_at <= now() - interval '48 hours' RETURNING id, cluster_id""")
         n_pending = len(rows2)
+        for r in rows2:                      # stop ringing the farmer, and tell the agent nobody confirmed it
+            await conn.execute("""UPDATE call_jobs SET status = 'CANCELLED', updated_at = now() WHERE kind = 'PROXY_CONFIRM'
+                                  AND payload->>'listing_id' = $1 AND status IN ('QUEUED','DIALING')""", str(r["id"]))
+            from . import helper
+            seq = await helper.flag_ticket(conn, str(r["id"]), "NOT_CONFIRMED_IN_48H")
+            if seq:
+                seqs.append(seq)
         for cid in {r["cluster_id"] for r in rows} | {r["cluster_id"] for r in rows2}:
             await recompute_cluster(conn, cid)
             seqs.append(await events.emit(conn, "cluster.updated", await views.cluster_view(conn, cid)))

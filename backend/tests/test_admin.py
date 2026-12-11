@@ -36,6 +36,8 @@ async def _clean(conn) -> None:
     await conn.execute(f"DELETE FROM call_jobs WHERE farmer_id IN {f}", ids)
     await conn.execute(f"DELETE FROM call_sessions WHERE farmer_id IN {f}", ids)
     await conn.execute("DELETE FROM farmers WHERE fpo_id = ANY($1::uuid[])", ids)
+    await conn.execute("""DELETE FROM triage_tickets WHERE agent_id IN (SELECT id FROM agents WHERE fpo_id = ANY($1::uuid[]) OR phone = ANY($2))
+                          OR phone LIKE '+9197000770%'""", ids, [AGENT_PHONE, OTHER_AGENT, "+919700099003"])
     await conn.execute("DELETE FROM agents WHERE fpo_id = ANY($1::uuid[]) OR phone = ANY($2)", ids, [AGENT_PHONE, OTHER_AGENT, "+919700099003"])
     await conn.execute("DELETE FROM collection_points WHERE fpo_id = ANY($1::uuid[])", ids)
     await conn.execute("DELETE FROM fpos WHERE id = ANY($1::uuid[])", ids)

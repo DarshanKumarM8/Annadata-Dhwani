@@ -602,3 +602,32 @@ repeat_opt:
   kn: ಮತ್ತೆ ಕೇಳಲು, 8 ಒತ್ತಿರಿ.
   hi: दोबारा सुनने के लिए, 8 दबाइए।
   reviewed: true
+proxy_intro:
+  en: Hello. Your FPO helper has listed a crop for you. It is
+  kn: ನಮಸ್ಕಾರ. ನಿಮ್ಮ ಎಫ್‌ಪಿಒ ಸಹಾಯಕರು ನಿಮಗಾಗಿ ಒಂದು ಬೆಳೆಯನ್ನು ಪಟ್ಟಿ ಮಾಡಿದ್ದಾರೆ. ಅದು
+  hi: नमस्ते। आपके एफपीओ सहायक ने आपके लिए एक फसल दर्ज की है। वह है
+  reviewed: false
+proxy_confirm_keys:
+  en: Press 1 to confirm this listing. Press 2 if this is not correct. Press 8 to
+    repeat.
+  kn: ಈ ಪಟ್ಟಿಯನ್ನು ದೃಢೀಕರಿಸಲು 1 ಒತ್ತಿರಿ. ಇದು ಸರಿಯಿಲ್ಲದಿದ್ದರೆ 2 ಒತ್ತಿರಿ. ಮತ್ತೆ ಕೇಳಲು
+    8 ಒತ್ತಿರಿ.
+  hi: इस सूची की पुष्टि के लिए 1 दबाएं। यह सही नहीं है तो 2 दबाएं। दोबारा सुनने के
+    लिए 8 दबाएं।
+  reviewed: false
+proxy_done:
+  en: Confirmed. Your crop is now listed. Goodbye.
+  kn: ದೃಢೀಕರಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಬೆಳೆ ಈಗ ಪಟ್ಟಿಯಾಗಿದೆ. ಧನ್ಯವಾದಗಳು.
+  hi: पुष्टि हो गई। आपकी फसल अब दर्ज है। धन्यवाद।
+  reviewed: false
+proxy_declined:
+  en: Understood. This listing is cancelled. Your FPO will call you. Goodbye.
+  kn: ಅರ್ಥವಾಯಿತು. ಈ ಪಟ್ಟಿಯನ್ನು ರದ್ದುಪಡಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಎಫ್‌ಪಿಒ ನಿಮಗೆ ಕರೆ ಮಾಡುತ್ತದೆ.
+    ಧನ್ಯವಾದಗಳು.
+  hi: समझ गए। यह सूची रद्द कर दी गई है। आपका एफपीओ आपको फोन करेगा। धन्यवाद।
+  reviewed: false
+proxy_gone:
+  en: Sorry, this listing is no longer available. Goodbye.
+  kn: ಕ್ಷಮಿಸಿ, ಈ ಪಟ್ಟಿ ಈಗ ಲಭ್ಯವಿಲ್ಲ. ಧನ್ಯವಾದಗಳು.
+  hi: क्षमा करें, यह सूची अब उपलब्ध नहीं है। धन्यवाद।
+  reviewed: false

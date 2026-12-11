@@ -10,8 +10,9 @@ from fastapi.responses import JSONResponse
 
 from .. import cache, db
 from ..config import settings
+from ..telephony import base as telephony
 from ..services import deals as deal_svc
-from ..services import events, views
+from ..services import events, helper, views
 from .auth import ApiError, make_token, require
 
 router = APIRouter(prefix="/api")
@@ -49,20 +50,14 @@ async def tasks(who: dict = Depends(require("agent"))):
     fpo = await _fpo(who["sub"])
     async with db.pool.acquire() as conn:
         verify = await views.cluster_list(conn, ["READY"], None, None, fpo)
-        tickets = await conn.fetch("""
-            SELECT t.id::text, COALESCE(f.village, 'Unknown') AS village,
-                   COALESCE(split_part(f.name, ' ', 1), 'Caller') AS first_name, t.reason, t.status, t.created_at
-            FROM triage_tickets t LEFT JOIN farmers f ON f.id = t.farmer_id
-            WHERE t.status IN ('OPEN','ASSIGNED') AND (f.fpo_id = $1 OR t.farmer_id IS NULL)
-            ORDER BY t.created_at""", fpo)
+        tickets = await helper.tickets_for(conn, fpo, who["sub"])
         deals = await conn.fetch("""
             SELECT d.id::text, c.code AS cluster_code, d.status, d.qty_qtl, d.gross_value
             FROM deals d JOIN clusters c ON c.id = d.cluster_id
             JOIN collection_points cp ON cp.id = c.collection_point_id
             WHERE cp.fpo_id = $1 AND d.status IN ('CONFIRMED','PAYMENT_REPORTED','PAID') ORDER BY d.created_at""", fpo)
     return {"verify": verify,
-            "tickets": [{"id": t["id"], "village": t["village"], "first_name": t["first_name"], "reason": t["reason"],
-                         "status": t["status"], "created_at": t["created_at"].isoformat()} for t in tickets],
+            "tickets": tickets,
             "deals": [{"id": d["id"], "cluster_code": d["cluster_code"], "status": d["status"],
                        "qty_qtl": float(d["qty_qtl"]), "gross_value": float(d["gross_value"])} for d in deals]}
 
@@ -130,42 +125,47 @@ async def verification(cid: str, photo: UploadFile = File(...), grade: str = For
                         status_code=201)
 
 
+@router.get("/agent/crops")
+async def agent_crops(who: dict = Depends(require("agent"))):
+    """Crops an agent can list for a farmer, with the limits the phone enforces."""
+    rows = await db.pool.fetch("SELECT code, name_en, max_listing_qtl, min_price, max_price FROM crops ORDER BY name_en")
+    return {"crops": [{"code": r["code"], "name": r["name_en"], "max_qtl": min(int(r["max_listing_qtl"]), 50),
+                       "min_price": float(r["min_price"]), "max_price": float(r["max_price"])} for r in rows]}
+
+
 @router.post("/agent/triage/{tid}/claim")
 async def claim(tid: str, who: dict = Depends(require("agent"))):
-    fpo = await _fpo(who["sub"])
-    try:
-        r = await db.pool.fetchrow("""UPDATE triage_tickets t SET status = 'ASSIGNED', agent_id = $2::uuid
-            WHERE t.id = $1::uuid AND (t.status = 'OPEN' OR t.agent_id = $2::uuid)
-              AND (t.farmer_id IS NULL OR EXISTS (SELECT 1 FROM farmers f WHERE f.id = t.farmer_id AND f.fpo_id = $3))
-            RETURNING status""", tid, who["sub"], fpo)
-        if not r:
-            exists = await db.pool.fetchval("SELECT 1 FROM triage_tickets WHERE id = $1::uuid", tid)
-            raise ApiError(409 if exists else 404, "ALREADY_CLAIMED" if exists else "NOT_FOUND")
-    except asyncpg.DataError:
-        raise ApiError(404, "NOT_FOUND")
-    return {"status": "ASSIGNED"}
+    return await helper.claim(db.pool, tid, who["sub"], await _fpo(who["sub"]))
+
+
+async def _place_bridge(agent_phone: str, farmer_phone: str, tid: str) -> str | None:
+    """Returns 'exotel' when the real masked call was placed, 'simulated' when the simulator is in use (nothing rings), None on failure.
+    A made-up demo number, or one outside TEAM_PHONES while a whitelist is set, is never dialled."""
+    provider = telephony.get_provider(agent_phone)
+    if getattr(provider, "name", "") != "exotel":
+        return "simulated"
+    for n in (agent_phone, farmer_phone):
+        if n[-10:].startswith("980000") or (settings.team_phones and n[-10:] not in settings.team_phones):
+            return "simulated"
+    return "exotel" if await provider.bridge(agent_phone, farmer_phone, tid) else None
 
 
 @router.post("/agent/triage/{tid}/bridge")
 async def bridge(tid: str, who: dict = Depends(require("agent"))):
-    """Simulated masked call: reveals the 2-digit code once, resolves the ticket, resets the farmer's failure count."""
-    try:
-        r = await db.pool.fetchrow("""UPDATE triage_tickets SET code_used = true, status = 'RESOLVED'
-            WHERE id = $1::uuid AND agent_id = $2::uuid AND status = 'ASSIGNED' AND NOT code_used
-              AND (code_expires_at IS NULL OR code_expires_at > now())
-            RETURNING verbal_code, phone""", tid, who["sub"])
-        if not r:
-            row = await db.pool.fetchrow("SELECT agent_id::text, status, code_used FROM triage_tickets "
-                                         "WHERE id = $1::uuid", tid)
-            if not row:
-                raise ApiError(404, "NOT_FOUND")
-            if row["code_used"]:
-                raise ApiError(409, "CODE_USED")
-            raise ApiError(409, "NOT_CLAIMED")
-    except asyncpg.DataError:
-        raise ApiError(404, "NOT_FOUND")
-    await cache.redis.delete(f"fail:{r['phone']}")
-    return {"verbal_code": r["verbal_code"], "mode": "simulated"}
+    """Masked call between the agent and the farmer. Shows the 2-digit code once (the farmer was told it on the IVR: it proves who is
+    calling), and starts the call. A second try is 409 CODE_USED; after 24 hours 409 CODE_EXPIRED. The ticket stays open until resolved."""
+    return await helper.start_bridge(db.pool, tid, who["sub"], await _fpo(who["sub"]), _place_bridge)
+
+
+@router.post("/agent/triage/{tid}/resolve")
+async def resolve(tid: str, body: dict, who: dict = Depends(require("agent"))):
+    return await helper.resolve(db.pool, tid, who["sub"], await _fpo(who["sub"]), str(body.get("reason", "")), str(body.get("note", "")))
+
+
+@router.post("/agent/triage/{tid}/proxy-listing", status_code=201)
+async def proxy_listing(tid: str, body: dict, who: dict = Depends(require("agent"))):
+    return await helper.proxy_listing(db.pool, tid, who["sub"], await _fpo(who["sub"]), str(body.get("crop_code", "")),
+                                      body.get("qty_qtl"), body.get("ask_price"))
 
 
 @router.post("/agent/deals/{did}/payment-confirmed")

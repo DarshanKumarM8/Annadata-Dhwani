@@ -86,6 +86,19 @@ async def _offer_open(payload: dict) -> bool:
                                        payload["bid_id"], payload["listing_id"]))
 
 
+async def _proxy_waiting(payload: dict) -> bool:
+    return bool(await db.pool.fetchval("SELECT 1 FROM listings WHERE id = $1::uuid AND status = 'PENDING_CONFIRM'",
+                                       payload["listing_id"]))
+
+
+async def helper_flag(listing_id: str, note: str) -> None:
+    from . import events, helper
+    async with db.pool.acquire() as conn, conn.transaction():
+        seq = await helper.flag_ticket(conn, listing_id, note)
+    if seq:
+        await events.publish([seq])
+
+
 async def mark_in_call(job_id: str) -> None:
     await db.pool.execute("UPDATE call_jobs SET status = 'IN_CALL', updated_at = now() "
                           "WHERE id = $1::uuid AND status = 'DIALING'", job_id)
@@ -102,6 +115,14 @@ async def on_call_end(job_id: str, answered: bool = True) -> str | None:
             await db.pool.execute("UPDATE call_jobs SET status = 'DONE', updated_at = now() WHERE id = $1::uuid", job_id)
             return "DONE"
         return await _retry_or_fail(job_id, j["attempts"], j["max_attempts"], "NO_ANSWER")
+    if j["kind"] == "PROXY_CONFIRM":
+        if not await _proxy_waiting(_payload(j)):           # the farmer answered (or it was withdrawn or expired)
+            await db.pool.execute("UPDATE call_jobs SET status = 'DONE', updated_at = now() WHERE id = $1::uuid", job_id)
+            return "DONE"
+        out = await _retry_or_fail(job_id, j["attempts"], j["max_attempts"], "NO_RESPONSE" if answered else "NO_ANSWER")
+        if out == "FAILED":                                 # nobody could confirm: a person must follow up
+            await helper_flag(_payload(j)["listing_id"], "FARMER_NOT_REACHED")
+        return out
     if not await _offer_open(_payload(j)):      # answered, or the round was settled meanwhile
         await db.pool.execute("UPDATE call_jobs SET status = 'DONE', updated_at = now() WHERE id = $1::uuid", job_id)
         return "DONE"
@@ -110,8 +131,9 @@ async def on_call_end(job_id: str, answered: bool = True) -> str | None:
 
 async def _dispatch(job: dict) -> None:
     payload, phone = _payload(job), job["phone"]
-    offer = job["kind"] == "BID_OFFER"
-    if offer and not await _offer_open(payload):
+    offer = job["kind"] in ("BID_OFFER", "PROXY_CONFIRM")        # these cost a call and count against the daily budget
+    if (job["kind"] == "BID_OFFER" and not await _offer_open(payload)) or \
+            (job["kind"] == "PROXY_CONFIRM" and not await _proxy_waiting(payload)):
         await db.pool.execute("UPDATE call_jobs SET status = 'CANCELLED', updated_at = now() WHERE id = $1::uuid",
                               job["id"])
         return

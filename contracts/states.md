@@ -1,7 +1,7 @@
 # IVR states (C8)
 
-Flows: `LISTING` (callback after a missed call), `BID_OFFER` (outbound offer call), `UNKNOWN_CALLER`.
-Terminal states: `DONE`, `DONE_OFFER`, `HELP`, `BYE`, `NOT_REGISTERED` (Action has `hangup=true`).
+Flows: `LISTING` (callback after a missed call), `BID_OFFER` (outbound offer call), `PROXY_CONFIRM` (outbound call confirming a listing an agent entered), `UNKNOWN_CALLER`.
+Terminal states: `DONE`, `DONE_OFFER`, `DONE_PROXY`, `HELP`, `BYE`, `NOT_REGISTERED` (Action has `hangup=true`).
 
 | State | Collect | Keys → next | Timeout |
 |---|---|---|---|
@@ -19,6 +19,7 @@ Terminal states: `DONE`, `DONE_OFFER`, `HELP`, `BYE`, `NOT_REGISTERED` (Action h
 | `FINAL` | 1 digit | 1 → commit → `DONE`; 2 → `CROP` | 8 s |
 | `OFFER` | 1 digit | 1 → `OFFER_CONFIRM`; 2 → reject → `BYE`; 9 → `OFFER` | 8 s |
 | `OFFER_CONFIRM` | 1 digit | 1 → accept → `DONE_OFFER`; 2 → `OFFER` | 8 s |
+| `PROXY_READBACK` | 1 digit | reads crop, quantity and price from the stored listing; 1 → listing goes live → `DONE_PROXY`; 2 → withdrawn, ticket flagged → `BYE` (`proxy_declined`); 8 repeats; listing gone → `proxy_gone` | 10 s |
 | `NOT_REGISTERED` | none | ticket opened, hang up | — |
 
 Rules: key `8` repeats the prompt in `QTY_CONFIRM`, `PRICE`, `GUARD` and `FINAL` without using a retry (the recorded prompts say "press 8 to repeat"; not in `QTY`, where a lone 8 is a valid quantity);

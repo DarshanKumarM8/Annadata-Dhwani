@@ -19,7 +19,7 @@ log = logging.getLogger("engine")
 MAX_RETRIES = 2
 REPEAT_KEY = "8"
 # QTY is not here on purpose: a lone 8 is a valid quantity there. At PRICE a lone 8 can never be a price (minimum is in the thousands).
-REPEATABLE = {"STATUS", "QTY_CONFIRM", "PRICE", "GUARD", "FINAL"}
+REPEATABLE = {"STATUS", "QTY_CONFIRM", "PRICE", "GUARD", "FINAL", "PROXY_READBACK"}
 FAIL_TICKET_THRESHOLD = 3
 
 
@@ -75,10 +75,25 @@ async def _start_offer(deps, ev: Event) -> tuple[Action, dict | None]:
     return await _enter(deps, s, "OFFER"), s
 
 
+async def _start_proxy(deps, ev: Event) -> tuple[Action, dict | None]:
+    """Outbound PROXY_CONFIRM call: read back the listing an agent entered for this farmer; only a 1 makes it live."""
+    p = ev.job["payload"]
+    pr = await deps.get_proxy(p["listing_id"])
+    if not pr:                                     # withdrawn, expired, or already answered
+        return Action(hangup_now=True), None
+    s = new_session(ev.phone, ev.provider or deps.provider, ev.call_id, deps.now())
+    s.update(kind="PROXY_CONFIRM", farmer_id=pr["farmer_id"], district_code=pr["district_code"], lang=pr["lang"] or "kn")
+    s["data"] = {"listing_id": p["listing_id"], "job_id": ev.job.get("id"),
+                 "proxy": {k: pr[k] for k in ("crop", "qty", "price")}}
+    return await _enter(deps, s, "PROXY_READBACK"), s
+
+
 async def _start(deps, s: dict | None, ev: Event) -> tuple[Action, dict | None]:
     now = deps.now()
     if ev.job and ev.job.get("kind") == "BID_OFFER":
         return await _start_offer(deps, ev)
+    if ev.job and ev.job.get("kind") == "PROXY_CONFIRM":
+        return await _start_proxy(deps, ev)
     if s and s["state"] not in TERMINAL and s["state"] in RESUMABLE:
         s.update(call_id=ev.call_id, started_at=now, retries=0)
         return flows.build(s["state"], s, ["welcome_back"]), s
@@ -105,7 +120,7 @@ async def _retry(deps, s: dict, invalid: bool) -> Action:
         if s["state"] == "STATUS":               # the farmer just listened and hung up on the menu: a normal end, not a failed call
             return await _enter(deps, s, "BYE")
         s["data"]["failed_input"] = True
-        if s["kind"] == "BID_OFFER":             # nothing recorded: the job queue calls again
+        if s["kind"] in ("BID_OFFER", "PROXY_CONFIRM"):    # nothing recorded: the job queue calls again
             return await _enter(deps, s, "BYE")
         if await deps.record_failure(s["phone"]) >= FAIL_TICKET_THRESHOLD:   # 3 failed calls in 24 h: get a human
             s["data"]["help_reason"] = "IVR_FAIL_3"
@@ -275,6 +290,22 @@ async def _apply(deps, s: dict, digits: str) -> Action | None:
         if one == "2":
             return await _enter(deps, s, "OFFER")
         return None
+
+    if st == "PROXY_READBACK":             # only an explicit 1 or 2 counts; anything else repeats the question
+        if one not in ("1", "2"):
+            return None
+        try:
+            result = await (deps.proxy_confirm(d["listing_id"]) if one == "1" else deps.proxy_reject(d["listing_id"]))
+        except Exception:
+            log.exception("proxy answer failed")
+            return await _enter(deps, s, "BYE")              # nothing stored: the job queue calls again
+        if result in ("CONFIRMED", "ALREADY"):
+            return await _enter(deps, s, "DONE_PROXY")
+        if result == "REJECTED":
+            d["proxy_declined"] = True
+        else:
+            d["proxy_gone"] = True                           # expired or withdrawn while we were talking
+        return await _enter(deps, s, "BYE")
 
     if st == "FINAL":
         if one == "2":

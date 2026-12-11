@@ -154,3 +154,8 @@ d_7
 d_8
 d_9
 repeat_opt
+proxy_intro
+proxy_confirm_keys
+proxy_done
+proxy_declined
+proxy_gone

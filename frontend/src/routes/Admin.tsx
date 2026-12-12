@@ -4,6 +4,7 @@ import { api, ApiError, getToken, setToken } from "../lib/api";
 import BuyersTab from "../components/admin/BuyersTab";
 import DealsTab from "../components/admin/DealsTab";
 import FarmersTab from "../components/admin/FarmersTab";
+import PartnersTab from "../components/admin/PartnersTab";
 import PlacesTab from "../components/admin/PlacesTab";
 import PricesTab from "../components/admin/PricesTab";
 import RulesTab from "../components/admin/RulesTab";
@@ -14,6 +15,7 @@ const TABS = [
   ["buyers", "Buyers", BuyersTab],
   ["farmers", "Farmers", FarmersTab],
   ["places", "FPOs and agents", PlacesTab],
+  ["partners", "Warehouses and lenders", PartnersTab],
   ["rules", "Crops and rules", RulesTab],
   ["prices", "Prices", PricesTab],
   ["deals", "Deals and ledger", DealsTab],

@@ -10,7 +10,7 @@ import asyncpg
 
 from ..api.auth import ApiError
 from ..config import settings
-from . import clustering, events, urgency, views
+from . import clustering, events, storage, urgency, views
 from .bidding import FEE_RATE
 
 MAX_STRIKES = 3
@@ -95,12 +95,15 @@ async def pickup(pool, deal_id: str, fpo_id, weights: list[dict]) -> dict:
         qty = sum(got.values(), Decimal(0))
         if qty <= 0:
             raise ApiError(422, "NOTHING_WEIGHED")          # nothing came: that is a no-show or a dispute, not a pickup
-        left_out = []
+        left_out, stored = [], []
         for lid, q in got.items():
             await conn.execute("UPDATE deal_lots SET actual_qtl = $3 WHERE deal_id = $1 AND listing_id = $2::uuid",
                                deal["id"], lid, q)
             if q > 0:
                 await conn.execute("UPDATE listings SET status = 'SOLD', actual_qtl = $2 WHERE id = $1::uuid", lid, q)
+                took = await storage.settle_at_pickup(conn, deal["id"], lid, q)      # stored lots: storage fee and loan come off first
+                if took:
+                    stored.append(took)
             else:
                 left_out.append(lid)                         # did not arrive: back to the pool
                 await conn.execute("UPDATE listings SET status = 'ACTIVE', actual_qtl = NULL WHERE id = $1::uuid", lid)
@@ -120,7 +123,7 @@ async def pickup(pool, deal_id: str, fpo_id, weights: list[dict]) -> dict:
         await _emit_deal(conn, deal, seqs)
     await events.publish(seqs)
     return {"status": "PICKED_UP", "qty_qtl": float(deal["qty_qtl"]), "gross_value": float(deal["gross_value"]),
-            "platform_fee": float(deal["platform_fee"]), "repeat": False}
+            "platform_fee": float(deal["platform_fee"]), "stored_lots": stored, "repeat": False}
 
 
 async def _cancel(conn, deal, k, reason: str, strike: bool, seqs: list[int]) -> dict:

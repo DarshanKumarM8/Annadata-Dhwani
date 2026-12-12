@@ -125,7 +125,9 @@ async def expire_listings(pool) -> dict:
     async with pool.acquire() as conn, conn.transaction():
         rows = await conn.fetch("""UPDATE listings l SET status = 'EXPIRED' FROM clusters c
             WHERE c.id = l.cluster_id AND l.status = 'ACTIVE' AND l.expires_at <= now()
-              AND c.status IN ('OPEN','READY','NO_BID','FAILED') RETURNING l.cluster_id""")
+              AND c.status IN ('OPEN','READY','NO_BID','FAILED')
+              AND NOT EXISTS (SELECT 1 FROM storage_lots s WHERE s.listing_id = l.id AND s.status = 'DEPOSITED')
+            RETURNING l.cluster_id""")
         n_active = len(rows)
         rows2 = await conn.fetch("""UPDATE listings SET status = 'EXPIRED'
             WHERE status = 'PENDING_CONFIRM' AND created_at <= now() - interval '48 hours' RETURNING id, cluster_id""")
@@ -199,6 +201,13 @@ async def withdraw_listing(pool, farmer_id, listing_id) -> str:
             return "GONE"
         if cur == "ACCEPTED" or c["status"] not in WITHDRAWABLE_CLUSTER:
             return "LOCKED"
+        if await conn.fetchval("""SELECT 1 FROM loans ln JOIN storage_lots s ON s.id = ln.storage_lot_id
+                                  WHERE s.listing_id = $1::uuid AND ln.status IN ('ACCEPTED','DISBURSED')""", listing_id):
+            return "LOCKED"                      # a lender has money against this grain
+        await conn.execute("""UPDATE loans SET status = 'CLOSED' WHERE status IN ('REQUESTED','OFFERED') AND storage_lot_id IN
+                              (SELECT id FROM storage_lots WHERE listing_id = $1::uuid)""", listing_id)
+        await conn.execute("""UPDATE storage_lots SET status = 'RELEASED', closed_at = now()
+                              WHERE listing_id = $1::uuid AND status IN ('BOOKED','DEPOSITED')""", listing_id)
         await conn.execute("UPDATE listings SET status = 'WITHDRAWN' WHERE id = $1::uuid", listing_id)
         await recompute_cluster(conn, c["id"])
         await conn.execute("""UPDATE clusters SET status = 'OPEN', version = version + 1 WHERE id = $1 AND status = 'READY' AND total_qtl < $2""",

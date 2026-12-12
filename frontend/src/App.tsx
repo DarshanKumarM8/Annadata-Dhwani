@@ -1,4 +1,5 @@
 // Owner: Darshan. Each route file belongs to one person (TASK_DIVISION.md §3, C1).
+import Partner from "./routes/Partner";
 import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import Login from "./routes/Login";
 import Buyer from "./routes/Buyer"; // Nahyan
@@ -45,6 +46,8 @@ export default function App() {
           <Route path="/sim" element={<Sim />} />
           <Route path="/agent" element={<Agent />} />
           <Route path="/ops" element={<Ops />} />
+          <Route path="/warehouse" element={<Partner role="warehouse" />} />
+          <Route path="/lender" element={<Partner role="lender" />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="/register" element={<Register />} />
           <Route path="/privacy" element={<Legal kind="privacy" />} />

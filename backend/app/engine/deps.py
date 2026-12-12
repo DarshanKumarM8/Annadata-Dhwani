@@ -143,6 +143,23 @@ class PgDeps:
     async def proxy_reject(self, listing_id: str) -> str:
         return await helper.proxy_reject(self.pool, listing_id)
 
+    async def book_storage(self, farmer_id, listing_id) -> str:
+        """'BOOKED', 'NO_SPACE', 'ALREADY_STORED' or 'NOT_STORABLE'."""
+        from ..services import storage
+        try:
+            await storage.book(self.pool, listing_id, "FARMER", farmer_id=farmer_id)
+        except storage.ApiError as e:
+            return e.body["error"]
+        return "BOOKED"
+
+    async def get_loan(self, loan_id: str) -> dict | None:
+        from ..services import storage
+        return await storage.loan_for_call(self.pool, loan_id)
+
+    async def loan_answer(self, loan_id: str, accept: bool) -> str:
+        from ..services import storage
+        return await storage.answer(self.pool, loan_id, accept)
+
     async def record_failure(self, phone: str) -> int:
         """Count a failed call (24 h window) and return the running total."""
         k = f"fail:{phone}"

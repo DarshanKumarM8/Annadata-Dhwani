@@ -89,12 +89,26 @@ async def _start_proxy(deps, ev: Event) -> tuple[Action, dict | None]:
     return await _enter(deps, s, "PROXY_READBACK"), s
 
 
+async def _start_loan(deps, ev: Event) -> tuple[Action, dict | None]:
+    """Outbound LOAN_OFFER call: a lender offers money against the farmer's stored grain."""
+    loan_id = ev.job["payload"]["loan_id"]
+    ln = await deps.get_loan(loan_id)
+    if not ln:                                     # already answered or closed
+        return Action(hangup_now=True), None
+    s = new_session(ev.phone, ev.provider or deps.provider, ev.call_id, deps.now())
+    s.update(kind="LOAN_OFFER", farmer_id=ln["farmer_id"], district_code=ln["district_code"], lang=ln["lang"] or "kn")
+    s["data"] = {"loan_id": loan_id, "job_id": ev.job.get("id"), "loan": {k: ln[k] for k in ("principal", "rate_pct_year")}}
+    return await _enter(deps, s, "LOAN_OFFER"), s
+
+
 async def _start(deps, s: dict | None, ev: Event) -> tuple[Action, dict | None]:
     now = deps.now()
     if ev.job and ev.job.get("kind") == "BID_OFFER":
         return await _start_offer(deps, ev)
     if ev.job and ev.job.get("kind") == "PROXY_CONFIRM":
         return await _start_proxy(deps, ev)
+    if ev.job and ev.job.get("kind") == "LOAN_OFFER":
+        return await _start_loan(deps, ev)
     if s and s["state"] not in TERMINAL and s["state"] in RESUMABLE:
         s.update(call_id=ev.call_id, started_at=now, retries=0)
         return flows.build(s["state"], s, ["welcome_back"]), s
@@ -121,7 +135,7 @@ async def _retry(deps, s: dict, invalid: bool) -> Action:
         if s["state"] == "STATUS":               # the farmer just listened and hung up on the menu: a normal end, not a failed call
             return await _enter(deps, s, "BYE")
         s["data"]["failed_input"] = True
-        if s["kind"] in ("BID_OFFER", "PROXY_CONFIRM"):    # nothing recorded: the job queue calls again
+        if s["kind"] in ("BID_OFFER", "PROXY_CONFIRM", "LOAN_OFFER"):    # nothing recorded: the job queue calls again
             return await _enter(deps, s, "BYE")
         if await deps.record_failure(s["phone"]) >= FAIL_TICKET_THRESHOLD:   # 3 failed calls in 24 h: get a human
             s["data"]["help_reason"] = "IVR_FAIL_3"
@@ -140,6 +154,25 @@ async def _answer(deps, s: dict, response: str) -> str:
         log.exception("record_offer_response failed")
         return "error"
     return "closed" if stored is False else "ok"
+
+
+async def _store_pick(deps, s: dict) -> Action:
+    act = await _enter(deps, s, "WITHDRAW_PICK")          # loads the farmer's live lots the same way
+    if not s["data"]["lots"]:
+        return await _home(deps, s, ["store_nothing"])
+    return await _enter(deps, s, "STORE_PICK")
+
+
+async def _loan(deps, s: dict, accept: bool) -> Action:
+    try:
+        result = await deps.loan_answer(s["data"]["loan_id"], accept)
+    except Exception:
+        log.exception("loan answer failed")
+        return await _enter(deps, s, "BYE")               # nothing stored: the job queue calls again
+    if accept and result in ("ACCEPTED", "ALREADY"):
+        return await _enter(deps, s, "DONE_LOAN")
+    s["data"]["loan_declined" if result in ("DECLINED", "ALREADY") else "loan_gone"] = True
+    return await _enter(deps, s, "BYE")
 
 
 async def _apply(deps, s: dict, digits: str) -> Action | None:
@@ -177,13 +210,56 @@ async def _apply(deps, s: dict, digits: str) -> Action | None:
             act = await _enter(deps, s, "CROP")
             s["data"]["advice"] = True
             return act
+        if one == "5":                       # store the grain and borrow against it
+            return await _store_pick(deps, s)
         if one == "0":
             return await _enter(deps, s, "HELP")
+        return None
+
+    if st == "STORE_PICK":
+        if one == "0":
+            return await _home(deps, s)
+        lots = d.get("lots", [])
+        if not (one.isdigit() and 1 <= int(one) <= len(lots)):
+            return None
+        d["st"] = lots[int(one) - 1]
+        return await _enter(deps, s, "STORE_CONFIRM")
+
+    if st == "STORE_CONFIRM":
+        if one == "2":
+            return await _home(deps, s)
+        if one != "1":
+            return None
+        try:
+            result = await deps.book_storage(s["farmer_id"], d["st"]["id"])
+        except Exception:
+            log.exception("storage booking failed")
+            return await _enter(deps, s, "BYE")
+        d.pop("st", None)
+        return await _home(deps, s, [{"BOOKED": "store_booked", "NO_SPACE": "store_no_space",
+                                      "ALREADY_STORED": "store_already"}.get(result, "store_unavailable")])
+
+    if st == "LOAN_OFFER":
+        if one == "1":
+            return await _enter(deps, s, "LOAN_CONFIRM")
+        if one == "9":
+            return await _enter(deps, s, "LOAN_OFFER")
+        if one == "2":
+            return await _loan(deps, s, False)
+        return None
+
+    if st == "LOAN_CONFIRM":               # only an explicit 1 here takes the loan
+        if one == "1":
+            return await _loan(deps, s, True)
+        if one == "2":
+            return await _enter(deps, s, "LOAN_OFFER")
         return None
 
     if st == "ADVICE":
         if one == "9":
             return flows.build("ADVICE", s)
+        if one == "2":
+            return await _store_pick(deps, s)
         if one == "1":
             if await deps.has_live_listing(s["farmer_id"], d["crop"]):
                 return await _enter(deps, s, "MAIN", ["already_listed"])

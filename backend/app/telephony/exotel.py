@@ -284,7 +284,7 @@ async def _start(deps, phone: str, sid: str, job: dict | None) -> Action:
         if job:
             await jobs.mark_in_call(job["id"])
         ev = Event(kind="start", call_id=sid, event_id=f"{sid}:g1", provider="exotel",
-                   job=job if job and job["kind"] in ("BID_OFFER", "PROXY_CONFIRM") else None)
+                   job=job if job and job["kind"] in ("BID_OFFER", "PROXY_CONFIRM", "LOAN_OFFER") else None)
         a = await process(deps, phone, ev)
         if a.hangup_now:
             a = Action(clips=["bye"], hangup=True)

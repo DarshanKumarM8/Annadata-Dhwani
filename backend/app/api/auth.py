@@ -98,6 +98,28 @@ async def admin_login(body: dict):
     return {"token": make_token(str(row["id"]), "admin"), "admin": {"id": str(row["id"]), "name": row["name"], "email": email}}
 
 
+@router.post("/partner/login")
+async def partner_login(body: dict):
+    """Warehouse operators and bank officers (D5.4). Their accounts are created in the admin console."""
+    email = str(body.get("email", "")).strip().lower()
+    password = str(body.get("password", ""))
+    role = body.get("role")
+    if not email or not password or role not in ("warehouse", "lender"):
+        return JSONResponse({"error": "BAD_CREDENTIALS"}, status_code=401)
+    key = f"rl:login:{role}:{email}"
+    if int(await cache.redis.get(key) or 0) >= MAX_FAILS:
+        return JSONResponse({"error": "LOCKED"}, status_code=429)
+    table = "warehouses" if role == "warehouse" else "lenders"
+    row = await db.pool.fetchrow(f"SELECT id, name, sample, password_hash FROM {table} WHERE email = $1 AND active", email)
+    ok = bool(row) and await asyncio.to_thread(bcrypt.checkpw, password.encode(), row["password_hash"].encode())
+    if not ok:
+        if await cache.redis.incr(key) == 1:
+            await cache.redis.expire(key, LOCK_S)
+        return JSONResponse({"error": "BAD_CREDENTIALS"}, status_code=401)
+    await cache.redis.delete(key)
+    return {"token": make_token(str(row["id"]), role), "partner": {"id": str(row["id"]), "name": row["name"], "sample": row["sample"], "role": role}}
+
+
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MIN_PASSWORD = 10
 

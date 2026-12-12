@@ -3,11 +3,12 @@
 SPEC gives the input collection rule per state. build() turns a session into the clips for that state.
 BID_OFFER (D6): OFFER, OFFER_CONFIRM, DONE_OFFER.
 PROXY_CONFIRM (D4.3): PROXY_READBACK, DONE_PROXY.
+Store & Borrow (D5.4): STORE_PICK, STORE_CONFIRM; LOAN_OFFER call: LOAN_OFFER, LOAN_CONFIRM, DONE_LOAN.
 """
 from .actions import Action
 from .audio_shim import digit_clips
 
-TERMINAL = {"DONE", "DONE_OFFER", "DONE_PROXY", "HELP", "BYE", "NOT_REGISTERED"}
+TERMINAL = {"DONE", "DONE_OFFER", "DONE_PROXY", "DONE_LOAN", "HELP", "BYE", "NOT_REGISTERED"}
 RESUMABLE = {"QTY", "QTY_CONFIRM", "PRICE", "GUARD", "FINAL"}
 GUARD_FACTOR = 0.97   # below afpp * 0.97 the guardrail fires
 
@@ -26,6 +27,10 @@ SPEC: dict[str, tuple[int, str, int]] = {
     "GUARD": (1, "", 8),
     "FINAL": (1, "", 8),
     "ADVICE": (1, "", 10),
+    "STORE_PICK": (1, "", 8),
+    "STORE_CONFIRM": (1, "", 8),
+    "LOAN_OFFER": (1, "", 10),
+    "LOAN_CONFIRM": (1, "", 8),
     "OFFER": (1, "", 8),
     "OFFER_CONFIRM": (1, "", 8),
     "PROXY_READBACK": (1, "", 10),
@@ -93,6 +98,17 @@ def clips_for(state: str, s: dict) -> list[str]:
         return ["main_menu_v3"]
     if state == "ADVICE":
         return advice_clips(d["crop"], d["advice_result"])
+    if state == "STORE_PICK":
+        return ["store_pick_intro", *[f"cropkey_{l['crop']}_{i}" for i, l in enumerate(d.get("lots", []), start=1)], "back_key_0"]
+    if state == "STORE_CONFIRM":
+        return ["store_confirm_intro", *_qty(d["st"]["qty"]), f"crop_{d['st']['crop']}", "store_confirm_keys"]
+    if state == "LOAN_OFFER":
+        ln = d["loan"]
+        return ["loan_offer_pre", *_num(ln["principal"]), "rupees", "loan_offer_rate", *_num(ln["rate_pct_year"]), "loan_offer_post"]
+    if state == "LOAN_CONFIRM":
+        return ["loan_confirm"]
+    if state == "DONE_LOAN":
+        return ["loan_done"]
     if state == "STATUS":
         rows = d.get("rows", [])
         if not rows:
@@ -142,6 +158,10 @@ def clips_for(state: str, s: dict) -> list[str]:
     if state == "DONE_PROXY":
         return ["proxy_done"]
     if state == "BYE":
+        if d.get("loan_declined"):
+            return ["loan_declined"]
+        if d.get("loan_gone"):
+            return ["loan_gone"]
         if d.get("proxy_declined"):
             return ["proxy_declined"]
         if d.get("proxy_gone"):

@@ -12,7 +12,7 @@ from .. import cache, db
 from ..config import settings
 from ..telephony import base as telephony
 from ..services import deals as deal_svc
-from ..services import events, helper, urgency, views
+from ..services import events, helper, storage, urgency, views
 from .auth import ApiError, make_token, require
 
 router = APIRouter(prefix="/api")
@@ -247,3 +247,14 @@ async def agent_no_show(did: str, body: dict | None = None, who: dict = Depends(
 @router.post("/agent/deals/{did}/dispute")
 async def agent_dispute(did: str, body: dict, who: dict = Depends(require("agent"))):
     return await deal_svc.dispute(db.pool, did, await _fpo(who["sub"]), str(body.get("note", "")))
+
+
+@router.post("/agent/storage")
+async def agent_store(body: dict, who: dict = Depends(require("agent"))):
+    """The agent chooses "store" for a lot (D5.4). Only lots at this agent's FPO."""
+    try:
+        return await storage.book(db.pool, body.get("listing_id"), "AGENT", fpo_id=await _fpo(who["sub"]))
+    except ValueError:
+        raise ApiError(404, "NOT_FOUND")
+    except asyncpg.DataError:
+        raise ApiError(404, "NOT_FOUND")

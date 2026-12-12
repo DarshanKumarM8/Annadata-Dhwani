@@ -524,3 +524,54 @@ async def audit_list(limit: int = 100, target_type: str | None = None, _: dict =
     rows = await db.pool.fetch("""SELECT id, at, actor_label, action, target_type, target_id, before, after FROM audit_log
                                   WHERE ($1::text IS NULL OR target_type = $1) ORDER BY id DESC LIMIT $2""", target_type, max(1, min(limit, 500)))
     return {"entries": [_j(r) for r in rows]}
+
+
+# ---------------------------------------------------------------- warehouses and lenders (Store & Borrow)
+
+PARTNERS = {
+    "warehouses": {"text": ("name", "operator", "district_code", "contact"), "num": ("lat", "lon", "capacity_qtl", "rate_qtl_month"),
+                   "bool": ("accredited", "sample"), "required": ("name", "district_code", "lat", "lon", "capacity_qtl", "rate_qtl_month")},
+    "lenders": {"text": ("name",), "num": ("ltv_pct", "rate_pct_year", "max_days"), "bool": ("sample",),
+                "required": ("name", "ltv_pct", "rate_pct_year", "max_days")},
+}
+
+
+@router.get("/partners")
+async def partners(_: dict = admin):
+    out = {}
+    for t in PARTNERS:
+        rows = await db.pool.fetch(f"SELECT * FROM {t} ORDER BY created_at")
+        out[t] = [{k: v for k, v in _j(r).items() if k != "password_hash"} for r in rows]
+    return out
+
+
+@router.post("/partners/{table}")
+async def add_partner(table: str, body: dict, who: dict = admin):
+    spec = PARTNERS.get(table)
+    if not spec:
+        raise ApiError(404, "NOT_FOUND")
+    email, password = str(body.get("email", "")).strip().lower(), str(body.get("password", ""))
+    if "@" not in email or len(password) < 10:
+        raise ApiError(422, "BAD_LOGIN", min_password=10)
+    missing = [k for k in spec["required"] if str(body.get(k, "")).strip() == ""]
+    if missing:
+        raise ApiError(422, "MISSING_PARAMS", missing=missing)
+    cols = {k: str(body[k]).strip() for k in spec["text"] if body.get(k) not in (None, "")}
+    try:
+        cols |= {k: (int(body[k]) if k == "max_days" else float(body[k])) for k in spec["num"] if body.get(k) not in (None, "")}
+    except (TypeError, ValueError):
+        raise ApiError(422, "BAD_NUMBER")
+    cols |= {k: bool(body[k]) for k in spec["bool"] if k in body}
+    cols["email"] = email
+    cols["password_hash"] = (await asyncio.to_thread(bcrypt.hashpw, password.encode(), bcrypt.gensalt())).decode()
+    names = list(cols)                  # column names come from PARTNERS, never from the request
+    sql = f"INSERT INTO {table} ({', '.join(names)}) VALUES ({', '.join(f'${i + 1}' for i in range(len(names)))}) RETURNING id::text"
+    try:
+        async with db.pool.acquire() as conn, conn.transaction():
+            pid = await conn.fetchval(sql, *cols.values())
+            await audit.log(conn, who, "partner.create", table[:-1], pid, None, {k: v for k, v in cols.items() if k != "password_hash"})
+    except asyncpg.UniqueViolationError:
+        raise ApiError(409, "EMAIL_USED")
+    except (asyncpg.CheckViolationError, asyncpg.ForeignKeyViolationError, asyncpg.DataError):
+        raise ApiError(422, "BAD_VALUE")
+    return {"id": pid}

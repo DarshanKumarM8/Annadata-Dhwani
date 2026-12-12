@@ -902,6 +902,19 @@ export default function AgentApp(): React.ReactElement {
                           <div className="text-right">
                             <span className="font-bold text-emerald-400">{l.qty_qtl} qtl</span>
                             <span className="text-slate-400 text-[11px] block">₹{l.ask_price}/qtl</span>
+                            <button
+                              type="button"
+                              className="text-[11px] underline text-sky-300"
+                              onClick={() =>
+                                window.confirm(`Book warehouse space for ${l.farmer_name}'s ${l.qty_qtl} qtl?`) &&
+                                api
+                                  .post("/api/agent/storage", { listing_id: l.id })
+                                  .then((r) => window.alert(`Booked at ${r.warehouse}${r.sample ? " (sample partner)" : ""}, ${r.distance_km} km away.`))
+                                  .catch((e) => window.alert(e?.body?.error === "NO_SPACE" ? "No warehouse space." : e?.body?.error === "ALREADY_STORED" ? "Already booked for storage." : "Could not book storage."))
+                              }
+                            >
+                              Store
+                            </button>
                           </div>
                         </div>
                       ))}

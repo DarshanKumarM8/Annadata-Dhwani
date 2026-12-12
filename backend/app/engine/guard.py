@@ -23,6 +23,15 @@ async def accept_missed_call(phone: str, limit_10m: int | None = None, limit_day
     return {1: "ok", 0: "RATE_LIMITED", -1: "BUDGET"}[int(res)]
 
 
+async def clear_locks() -> int:
+    """At start-up: this server runs ONE process, so a line lock found now was left by a process that died. Without this a
+    farmer whose call was cut by a restart is told the line is busy until the lock expires (5 minutes)."""
+    n = 0
+    async for k in cache.redis.scan_iter("lock:call:*"):
+        n += await cache.redis.delete(k)
+    return n
+
+
 async def acquire_lock(phone: str, token: str) -> bool:
     return bool(await cache.redis.set(f"lock:call:{phone}", token, nx=True, px=LOCK_MS))
 

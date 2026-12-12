@@ -5,31 +5,36 @@ from datetime import datetime, timedelta, timezone
 
 import asyncpg
 import bcrypt
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from .. import cache, db
 from ..config import settings
 from ..telephony import base as telephony
 from ..services import deals as deal_svc
-from ..services import events, helper, storage, urgency, views
+from ..services import events, helper, limits, storage, urgency, views
 from .auth import ApiError, make_token, require
 
+MAX_CAPTURE_AGE, MAX_OFFLINE_AGE = timedelta(minutes=10), timedelta(hours=12)
 router = APIRouter(prefix="/api")
 MAX_PHOTO = 2 * 1024 * 1024
 
 
 @router.post("/auth/agent/login")
-async def agent_login(body: dict):
+async def agent_login(body: dict, request: Request = None):
     phone, pin = str(body.get("phone", "")).strip(), str(body.get("pin", ""))
     if not phone or not pin:
         return JSONResponse({"error": "BAD_CREDENTIALS"}, status_code=401)
+    if request and await limits.ip_blocked(request):
+        return JSONResponse({"error": "LOCKED"}, status_code=429)
     key = f"rl:login:{phone}"
     if int(await cache.redis.get(key) or 0) >= 5:
         return JSONResponse({"error": "LOCKED"}, status_code=429)
     a = await db.pool.fetchrow("SELECT id, name, fpo_id, pin_hash FROM agents WHERE phone = $1 AND active", phone)
     ok = bool(a) and await asyncio.to_thread(bcrypt.checkpw, pin.encode(), a["pin_hash"].encode())
     if not ok:
+        if request:
+            await limits.ip_failed(request)
         if await cache.redis.incr(key) == 1:
             await cache.redis.expire(key, 900)
         return JSONResponse({"error": "BAD_CREDENTIALS"}, status_code=401)
@@ -66,6 +71,11 @@ async def tasks(who: dict = Depends(require("agent"))):
 async def verification(cid: str, photo: UploadFile = File(...), grade: str = Form(...), lat: float = Form(...),
                        lon: float = Form(...), accuracy_m: float = Form(...), captured_at: str = Form(...),
                        moisture_pct: float | None = Form(default=None), who: dict = Depends(require("agent"))):
+    return await verify_capture(cid, photo, grade, lat, lon, accuracy_m, captured_at, moisture_pct, who)
+
+
+async def verify_capture(cid, photo, grade, lat, lon, accuracy_m, captured_at, moisture_pct, who, max_age=MAX_CAPTURE_AGE):
+    """The checks and the change. `max_age` is longer only for a capture that waited on the phone for a network."""
     if grade not in ("A", "B", "C", "REJECT"):
         raise ApiError(422, "BAD_GRADE")
     if accuracy_m > 200:
@@ -77,7 +87,7 @@ async def verification(cid: str, photo: UploadFile = File(...), grade: str = For
     except ValueError:
         raise ApiError(422, "BAD_CAPTURED_AT")
     now = datetime.now(timezone.utc)
-    if now - cap > timedelta(minutes=10) or cap - now > timedelta(minutes=2):
+    if now - cap > max_age or cap - now > timedelta(minutes=2):
         raise ApiError(422, "STALE_CAPTURE")
     if not (photo.content_type or "").startswith("image/"):
         raise ApiError(422, "BAD_PHOTO")

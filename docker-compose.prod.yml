@@ -3,8 +3,13 @@
 # Only Caddy (web) is reachable from outside; the database and cache have no published ports.
 name: annadata-prod
 
+x-logging: &logs          # without a limit, container logs grow until the disk is full
+  driver: json-file
+  options: {max-size: "20m", max-file: "5"}
+
 services:
   db:
+    logging: *logs
     # the official postgis/postgis image is amd64-only; this community build of the same image also runs on ARM (Oracle A1)
     image: ${POSTGIS_IMAGE:-imresamu/postgis:16-3.5}
     restart: unless-stopped
@@ -20,6 +25,7 @@ services:
       retries: 20
 
   cache:
+    logging: *logs
     image: valkey/valkey:8
     restart: unless-stopped
     command: ["valkey-server", "--appendonly", "yes"]
@@ -31,6 +37,7 @@ services:
       retries: 20
 
   api:
+    logging: *logs
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -48,6 +55,7 @@ services:
       cache: {condition: service_healthy}
 
   web:
+    logging: *logs
     build:
       context: .
       dockerfile: frontend/Dockerfile

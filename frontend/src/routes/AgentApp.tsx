@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import LiveCamera, { type CaptureMeta } from "../components/agent/LiveCamera";
 import DealsTab, { useDealsFeed } from "../components/agent/DealsTab";
 import FarmersTab from "../components/agent/FarmersTab";
+import { OfflineVerification, queueAdd, queueAll, queueRemove } from "../lib/offlineQueue";
 import AdviceCard from "../components/AdviceCard";
 import HelperTab, { useHelperFeed } from "../components/agent/HelperTab";
 
@@ -104,21 +105,6 @@ export interface VerificationHistoryItem {
   verified_at: string;
 }
 
-export interface OfflineVerification {
-  cluster_id: string;
-  grade: string;
-  moisture_pct: string;
-  notes: string;
-  photo_base64: string;
-  photo_name: string;
-  photo_type: string;
-  queued_at: string;
-  lat?: string;
-  lon?: string;
-  accuracy_m?: string;
-  captured_at?: string;
-}
-
 // ---------------------------------------------------------------------------
 // Main Component: AgentApp (FPO Field Agent PWA)
 // ---------------------------------------------------------------------------
@@ -188,14 +174,11 @@ export default function AgentApp(): React.ReactElement {
   const [historyLoading, setHistoryLoading] = useState<boolean>(false);
 
   // Offline Queue
-  const [offlineQueue, setOfflineQueue] = useState<OfflineVerification[]>(() => {
-    try {
-      const q = localStorage.getItem("offline_verifications");
-      return q ? JSON.parse(q) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [offlineQueue, setOfflineQueue] = useState<OfflineVerification[]>([]);
+  const syncing = useRef(false);
+  useEffect(() => {
+    queueAll().then(setOfflineQueue).catch(() => {});
+  }, []);
 
 
   // ---------------------------------------------------------------------------
@@ -380,32 +363,33 @@ export default function AgentApp(): React.ReactElement {
     setSubmittingVerification(true);
     setVerificationFeedback(null);
 
-    // If offline, store in offline queue
-    if (!navigator.onLine) {
-      const offlineItem: OfflineVerification = {
-        cluster_id: activeClusterId,
-        grade: selectedGrade,
-        moisture_pct: moistureInput,
-        notes: notesInput,
-        photo_base64: photoPreview || "",
-        photo_name: photoFile?.name || "produce.jpg",
-        photo_type: photoFile?.type || "image/jpeg",
-        queued_at: new Date().toISOString(),
-        lat: captureMeta?.lat !== undefined ? String(captureMeta.lat) : undefined,
-        lon: captureMeta?.lon !== undefined ? String(captureMeta.lon) : undefined,
-        accuracy_m: captureMeta?.accuracy !== undefined ? String(captureMeta.accuracy) : undefined,
-        captured_at: captureMeta?.capturedAt,
-      };
-      const newQueue = [...offlineQueue, offlineItem];
-      setOfflineQueue(newQueue);
+    const queueIt = async () => {
+      const blob: Blob | null = photoFile ?? (photoPreview ? await (await fetch(photoPreview)).blob() : null);
+      if (!blob) return;
       try {
-        localStorage.setItem("offline_verifications", JSON.stringify(newQueue));
-      } catch {}
+        await queueAdd({
+          cluster_id: activeClusterId,
+          grade: selectedGrade,
+          moisture_pct: moistureInput,
+          notes: notesInput,
+          photo: blob,
+          photo_name: photoFile?.name || "produce.jpg",
+          queued_at: new Date().toISOString(),
+          lat: captureMeta?.lat !== undefined ? String(captureMeta.lat) : undefined,
+          lon: captureMeta?.lon !== undefined ? String(captureMeta.lon) : undefined,
+          accuracy_m: captureMeta?.accuracy !== undefined ? String(captureMeta.accuracy) : undefined,
+          captured_at: captureMeta?.capturedAt || new Date().toISOString(),
+        });
+        setOfflineQueue(await queueAll());
+        handleClearPhoto();
+        setVerificationFeedback({ type: "success", message: "Saved on this phone. It uploads by itself when the network returns (within 12 hours)." });
+      } catch {
+        setVerificationFeedback({ type: "error", message: "Could not save offline. Keep this screen open and try again with a network." });
+      }
+    };
 
-      setVerificationFeedback({
-        type: "success",
-        message: "Saved offline. Verification will sync automatically once connection returns.",
-      });
+    if (!navigator.onLine) {
+      await queueIt();
       setSubmittingVerification(false);
       return;
     }
@@ -472,62 +456,57 @@ export default function AgentApp(): React.ReactElement {
         setActiveClusterId(null);
       }, 1500);
     } catch (err: any) {
-      setVerificationFeedback({
-        type: "error",
-        message: explainError(err),
-      });
+      if (err instanceof TypeError) await queueIt();       // the request never reached the server (weak signal)
+      else setVerificationFeedback({ type: "error", message: explainError(err) });
     } finally {
       setSubmittingVerification(false);
     }
   };
 
-  // Sync offline queue when connection returns
+  // Sync offline queue when connection returns (and every minute while something is waiting)
   useEffect(() => {
-    if (isOnline && offlineQueue.length > 0) {
-      const syncQueue = async () => {
-        const remaining: OfflineVerification[] = [];
-        for (const item of offlineQueue) {
+    if (!isOnline || !token || offlineQueue.length === 0) return;
+    const sync = async () => {
+      if (syncing.current) return;
+      syncing.current = true;
+      let changed = false;
+      try {
+        for (const item of await queueAll()) {
+          const formData = new FormData();
+          formData.append("grade", item.grade);
+          if (item.moisture_pct) formData.append("moisture_pct", item.moisture_pct);
+          if (item.notes) formData.append("notes", item.notes);
+          if (item.lat && item.lon) {
+            formData.append("lat", item.lat);
+            formData.append("lon", item.lon);
+          }
+          formData.append("captured_at", item.captured_at);
+          if (item.accuracy_m) formData.append("accuracy_m", item.accuracy_m);
+          formData.append("queued_offline", "true");
+          formData.append("photo", item.photo, item.photo_name);
           try {
-            // Convert base64 back to Blob
-            const byteString = atob(item.photo_base64.split(",")[1] || item.photo_base64);
-            const ab = new ArrayBuffer(byteString.length);
-            const ia = new Uint8Array(ab);
-            for (let i = 0; i < byteString.length; i++) {
-              ia[i] = byteString.charCodeAt(i);
-            }
-            const blob = new Blob([ab], { type: item.photo_type });
-
-            const formData = new FormData();
-            formData.append("grade", item.grade);
-            if (item.moisture_pct) formData.append("moisture_pct", item.moisture_pct);
-            if (item.notes) formData.append("notes", item.notes);
-            if (item.lat && item.lon) {
-              formData.append("lat", item.lat);
-              formData.append("lon", item.lon);
-            }
-            if (item.captured_at) formData.append("captured_at", item.captured_at);
-            if (item.accuracy_m) formData.append("accuracy_m", item.accuracy_m);
-            formData.append("photo", blob, item.photo_name);
-
             await api.postForm(`/api/agent/clusters/${item.cluster_id}/verify`, formData);
           } catch (err: any) {
-            const code = err?.body?.error;
-            if (code === "ALREADY_VERIFIED" || code === "STALE_CAPTURE") continue; // can never succeed: drop it
-            remaining.push(item);
+            // no network, signed out, or the server is down: keep it. Anything else can never succeed: say so and drop it.
+            if (!err?.status || err.status === 401 || err.status === 429 || err.status >= 500) continue;
+            if (err.body?.error !== "ALREADY_VERIFIED") window.alert(`A saved verification was refused: ${explainError(err)}`);
           }
+          await queueRemove(item.id!);
+          changed = true;
         }
-        setOfflineQueue(remaining);
-        try {
-          localStorage.setItem("offline_verifications", JSON.stringify(remaining));
-        } catch {}
-        if (remaining.length === 0) {
-          loadClusters();
-          loadHistory();
-        }
-      };
-      syncQueue();
-    }
-  }, [isOnline, offlineQueue, loadClusters, loadHistory]);
+      } finally {
+        syncing.current = false;
+      }
+      if (changed) {
+        setOfflineQueue(await queueAll());
+        loadClusters();
+        loadHistory();
+      }
+    };
+    sync();
+    const t = window.setInterval(sync, 60000);
+    return () => window.clearInterval(t);
+  }, [isOnline, token, offlineQueue.length, loadClusters, loadHistory]);
 
   // ---------------------------------------------------------------------------
   // Render: Login Screen (if unauthenticated)

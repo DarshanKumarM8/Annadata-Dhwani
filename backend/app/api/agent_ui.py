@@ -8,7 +8,7 @@ capture checks, one verification per cluster, live events on the feed. Farmers a
 import json
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, Request
 from fastapi.responses import JSONResponse
 
 from .. import db
@@ -24,9 +24,9 @@ def _mask(phone: str) -> str:
 
 
 @router.post("/login")
-async def login(body: dict):
+async def login(body: dict, request: Request):
     """Same as POST /api/auth/agent/login, with the agent's phone added to the profile (the screen shows it)."""
-    out = await core.agent_login(body)
+    out = await core.agent_login(body, request)
     if isinstance(out, JSONResponse):                      # BAD_CREDENTIALS / LOCKED
         return out
     row = await db.pool.fetchrow("SELECT phone FROM agents WHERE id = $1::uuid", out["agent"]["id"])
@@ -100,13 +100,14 @@ async def cluster_detail(cid: str, who: dict = Depends(require("agent"))):
 async def verify(cid: str, photo: UploadFile = File(...), grade: str = Form(..., pattern="^(A|B|C|REJECT)$"),
                  moisture_pct: float | None = Form(None), notes: str | None = Form(None), lat: float | None = Form(None),
                  lon: float | None = Form(None), accuracy_m: float | None = Form(None), captured_at: str | None = Form(None),
-                 who: dict = Depends(require("agent"))):
+                 queued_offline: bool = Form(False), who: dict = Depends(require("agent"))):
     """The screen sends no accuracy or capture time: the capture is taken to be now, accuracy 50 m. Location is mandatory."""
     if lat is None or lon is None:
         raise ApiError(422, "LOCATION_REQUIRED")                # no GPS fix: the 500 m check cannot pass
     now = datetime.now(timezone.utc).isoformat()
-    res = await core.verification(cid, photo, grade, lat, lon, 50.0 if accuracy_m is None else accuracy_m,
-                                  captured_at or now, moisture_pct, who)
+    res = await core.verify_capture(cid, photo, grade, lat, lon, 50.0 if accuracy_m is None else accuracy_m,
+                                    captured_at or now, moisture_pct, who,
+                                    core.MAX_OFFLINE_AGE if queued_offline else core.MAX_CAPTURE_AGE)
     body = json.loads(res.body)
     v = await db.pool.fetchrow("SELECT id::text, created_at FROM verifications WHERE cluster_id = $1::uuid", cid)
     return JSONResponse({"status": body["status"], "verification_id": v["id"] if v else "", "cluster_id": body["cluster_id"],

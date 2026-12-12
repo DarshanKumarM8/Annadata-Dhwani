@@ -7,6 +7,7 @@ import os
 import json
 import random
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -240,6 +241,39 @@ def test_bounce_over_websocket_stores_3_not_33_and_logs_it():
         data = rows[0]["data"] if isinstance(rows[0]["data"], dict) else json.loads(rows[0]["data"])
         assert data["qty"] == 3
         assert rows[0]["drops"] == ["BOUNCE"]
+    finally:
+        object.__setattr__(settings, "sim_ring_min", saved[0])
+        object.__setattr__(settings, "sim_ring_max", saved[1])
+        asyncio.run(cleanup(phone))
+
+
+def test_a_phone_that_vanishes_mid_call_can_redial_at_once():
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    phone = asyncio.run(make_farmer())
+    saved = (settings.sim_ring_min, settings.sim_ring_max)
+    object.__setattr__(settings, "sim_ring_min", 0.0)
+    object.__setattr__(settings, "sim_ring_max", 0.01)
+    url = f"/tel/sim/ws?phone={phone.replace('+', '%2B')}"
+    try:
+        with TestClient(app) as client:
+            for _ in range(2):                                  # the second time only works if the first freed the line
+                client.portal.call(cache.redis.delete, f"miss:{phone}")
+                with client.websocket_connect(url) as ws:
+                    ws.send_json({"t": "missed_call"})
+                    cid = ws.receive_json()["call_id"]
+                    ws.send_json({"t": "answer", "call_id": cid})
+                    m = ws.receive_json()
+                    assert m.get("state") == "CROP", m
+                    ws.close()                                  # drops without hanging up
+                    for _ in range(100):                        # wait here: leaving the block would cancel the server task
+                        if not client.portal.call(cache.redis.exists, f"lock:call:{phone}"):
+                            break
+                        time.sleep(0.05)
+            client.portal.call(cache.redis.set, "lock:call:+910000000000", "dead-process")
+            assert client.portal.call(guard.clear_locks) >= 1
+            assert not client.portal.call(cache.redis.exists, "lock:call:+910000000000")
     finally:
         object.__setattr__(settings, "sim_ring_min", saved[0])
         object.__setattr__(settings, "sim_ring_max", saved[1])

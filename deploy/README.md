@@ -39,7 +39,15 @@ chmod +x deploy/deploy.sh && ./deploy/deploy.sh
 Then check `https://<name>.duckdns.org/health`. Caddy gets the Let's Encrypt certificate on the first request; if it
 fails, port 80 is usually still closed somewhere (Oracle security list or `iptables`).
 
-Seed reference data and accounts once:
+Load the reference data once (districts, crops, deductions, the first FPO and demo accounts). Choose a private password
+and PIN:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d annadata -v ON_ERROR_STOP=1 \
+  -v venue_lat=12.97 -v venue_lon=77.59 -v seed_pw='<password>' -v agent_pin='<pin>' < db/002_reference.sql
+```
+
+For a demonstration server only, also add sample farmers and clusters (never on a server with real farmers):
 
 ```bash
 docker compose -f docker-compose.prod.yml exec api python backend/scripts/seed_demo.py
@@ -83,6 +91,6 @@ API process, and two workers would run each of them twice.
 Production has no default admin. After the first start, create one on the server (it asks for the password, 12 characters or more):
 
 ```
-docker compose -f docker-compose.prod.yml exec backend python scripts/create_admin.py --email you@example.org --name "Your Name"
+docker compose -f docker-compose.prod.yml exec api python backend/scripts/create_admin.py --email you@example.org --name "Your Name"
 ```
 Then sign in at `https://<your-name>.duckdns.org/admin`. Run the same command again to reset that admin's password.

@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Header
 from fastapi.responses import JSONResponse
 
 from .. import db
-from ..services import bidding, events
+from ..services import limits, bidding, events
 from .auth import ApiError, require
 
 router = APIRouter(prefix="/api")
@@ -16,6 +16,8 @@ async def place_bid(cid: str, body: dict, idempotency_key: str | None = Header(d
         raise ApiError(400, "IDEMPOTENCY_KEY_REQUIRED")
     if who["role"] == "admin":
         raise ApiError(403, "FORBIDDEN")
+    if await limits.too_many(f"bid:{who['sub']}", limits.BIDS_PER_MIN, 60):
+        raise ApiError(429, "TOO_MANY_BIDS")
     try:
         bid, created = await bidding.place_bid(db.pool, who["sub"], cid, body.get("price_per_qtl"),
                                                body.get("min_qty_qtl"), idempotency_key)

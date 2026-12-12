@@ -17,3 +17,4 @@ backend/tests
 docs
 *.md
 *.log
+backups

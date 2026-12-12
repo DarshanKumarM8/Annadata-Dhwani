@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api, setToken as setApiToken } from "../lib/api";
+import LiveCalls from "../components/ops/LiveCalls";
 
 interface SessionRow {
   phone_masked: string;
@@ -247,6 +248,8 @@ export default function Ops(): React.ReactElement {
             </div>
           </div>
         </div>
+
+        {loggedIn && <LiveCalls />}
 
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4">

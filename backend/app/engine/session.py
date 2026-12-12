@@ -10,6 +10,7 @@ import uuid
 
 from .. import cache, db
 from ..config import settings
+from ..services import events
 from .flows import TERMINAL
 
 log = logging.getLogger("session")
@@ -66,16 +67,23 @@ async def checkpoint(s: dict) -> None:
     """Upsert the durable copy. A newer version always wins, so a late writer cannot roll the session back."""
     outcome = outcome_of(s)
     data = {**s["data"], "_s": {k: s.get(k) for k in EXTRA}}
-    await db.pool.execute("""
-        INSERT INTO call_sessions (id, phone, farmer_id, kind, provider, provider_call_id, state, data, version,
-                                   outcome, ended_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $10::text IS NULL THEN NULL ELSE now() END)
-        ON CONFLICT (id) DO UPDATE SET provider_call_id = EXCLUDED.provider_call_id, state = EXCLUDED.state,
-          data = EXCLUDED.data, version = EXCLUDED.version, outcome = EXCLUDED.outcome,
-          ended_at = EXCLUDED.ended_at, updated_at = now()
-        WHERE call_sessions.version <= EXCLUDED.version""",
+    # one statement: the checkpoint and, only if it was accepted, the admin-only event for the ops page (D6.4)
+    event = {"session_id": s["id"], "phone_masked": "+91•••••" + s["phone"][-4:], "kind": s["kind"], "state": s["state"],
+             "provider": s["provider"], "version": s["version"], "ended": outcome is not None}
+    seq = await db.pool.fetchval("""
+        WITH saved AS (
+          INSERT INTO call_sessions (id, phone, farmer_id, kind, provider, provider_call_id, state, data, version, outcome, ended_at)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $10::text IS NULL THEN NULL ELSE now() END)
+          ON CONFLICT (id) DO UPDATE SET provider_call_id = EXCLUDED.provider_call_id, state = EXCLUDED.state,
+            data = EXCLUDED.data, version = EXCLUDED.version, outcome = EXCLUDED.outcome,
+            ended_at = EXCLUDED.ended_at, updated_at = now()
+          WHERE call_sessions.version <= EXCLUDED.version
+          RETURNING id)
+        INSERT INTO events (type, audience, payload) SELECT 'call.state', 'ops', $11::jsonb FROM saved RETURNING seq""",
         uuid.UUID(s["id"]), s["phone"], uuid.UUID(s["farmer_id"]) if s["farmer_id"] else None, s["kind"],
-        s["provider"], s["call_id"], s["state"], data, s["version"], outcome)
+        s["provider"], s["call_id"], s["state"], data, s["version"], outcome, event)
+    if seq:
+        await events.publish([seq])                        # never raises
 
 
 async def mark_dropped(session_id: str) -> None:
@@ -88,4 +96,5 @@ async def expire_stale() -> int:
     """Sweeper: sessions untouched for 30 minutes are abandoned (the draft is dropped)."""
     res = await db.pool.execute(f"""UPDATE call_sessions SET outcome = 'EXPIRED', ended_at = now()
         WHERE ended_at IS NULL AND updated_at < now() - interval '{REHYDRATE_WINDOW}'""")
+    await db.pool.execute("DELETE FROM events WHERE type = 'call.state' AND created_at < now() - interval '1 day'")
     return int(res.split()[-1])

@@ -82,3 +82,19 @@ State-law licensing and TRAI rules need legal advice before any real trade.
 1. **Must:** F1, F2, A1–A5, B1, B2, F3, F5
 2. **Should:** E1, E2, A6, B3, C1, D1, D2, F4
 3. **If time remains:** E3, C2, B4, A7, D3, D4, F6–F10
+
+## Phase 6 (launch readiness), 12 December 2026
+
+The tables above are from 5 December and are largely built since. Phase 6 code is in. Still open:
+
+| What | Why it matters | Who |
+|---|---|---|
+| Install the agent app on a real Android phone; offline capture there | Only tested in a desktop browser | Nahyan (N6.1) |
+| Set up `rclone` and `BACKUP_REMOTE`, and the backup cron, on the server | Backups stay on the server until then | Nahyan |
+| Deploy to the real server and repeat the load run there | Figures so far are from a laptop | Nahyan, then Darshan |
+| Privacy, terms and consent text | Legal review | Nahyan (N6.2) |
+| Login token is kept in `localStorage` (12 h) | A script injection could read it; the content security policy limits that. A cookie with CSRF protection is the stronger option | later |
+| `react-router` 6 has a published advisory | Fixed only in version 7, a breaking upgrade | later |
+| A call cut during a cache outage can stay "busy" up to 5 minutes | Farmer has to redial later | later |
+| Kannada and Hindi audio for new menus; review of wording | Calls beep for those prompts | ffmpeg, then a speaker |
+| The browser run is not part of CI | Run `scripts/e2e.py` by hand before a release | later |

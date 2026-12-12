@@ -1,5 +1,8 @@
 -- Reference seed data for Annadata Dhwani
--- Requires psql variables: -v venue_lat=.. -v venue_lon=..
+-- Load after the migrations, safe to run again:
+--   psql -v venue_lat=12.97 -v venue_lon=77.59 -v seed_pw=<password> -v agent_pin=<4-6 digits> -f db/002_reference.sql
+-- seed_pw and agent_pin are for the demo accounts below; use long, private values on a real server.
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- 1. Districts
 INSERT INTO districts (code, name, state, agmark_state, agmark_district, default_lang)
@@ -82,18 +85,18 @@ ON CONFLICT DO NOTHING;
 -- 7. Agents
 INSERT INTO agents (id, fpo_id, name, phone, pin_hash, active)
 VALUES
-    ('00000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-000000000001', 'Kavya', '+919800000101', '<HASH_PIN>', true),
-    ('00000000-0000-0000-0000-000000000022', '00000000-0000-0000-0000-000000000001', 'Suresh', '+919800000102', '<HASH_PIN>', true)
+    ('00000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-000000000001', 'Kavya', '+919800000101', crypt(:'agent_pin', gen_salt('bf')), true),
+    ('00000000-0000-0000-0000-000000000022', '00000000-0000-0000-0000-000000000001', 'Suresh', '+919800000102', crypt(:'agent_pin', gen_salt('bf')), true)
 ON CONFLICT DO NOTHING;
 
 -- 8. Buyers
-INSERT INTO buyers (id, org_name, email, password_hash, status)
+INSERT INTO buyers (id, org_name, email, password_hash, phone, status)
 VALUES
-    ('00000000-0000-0000-0000-000000000031', 'Mysuru Grain Traders', 'buyer1@demo.test', '<HASH_PW>', 'APPROVED'),
-    ('00000000-0000-0000-0000-000000000032', 'Mandya Agro Foods', 'buyer2@demo.test', '<HASH_PW>', 'APPROVED')
+    ('00000000-0000-0000-0000-000000000031', 'Mysuru Grain Traders', 'buyer1@demo.test', crypt(:'seed_pw', gen_salt('bf')), '+919800000201', 'APPROVED'),
+    ('00000000-0000-0000-0000-000000000032', 'Mandya Agro Foods', 'buyer2@demo.test', crypt(:'seed_pw', gen_salt('bf')), '+919800000202', 'APPROVED')
 ON CONFLICT DO NOTHING;
 
 -- 9. Admin (a separate table since migration 006)
 INSERT INTO admins (id, email, password_hash, name)
-VALUES ('00000000-0000-0000-0000-000000000033', 'admin@demo.test', '<HASH_PW>', 'Admin')
+VALUES ('00000000-0000-0000-0000-000000000033', 'admin@demo.test', crypt(:'seed_pw', gen_salt('bf')), 'Admin')
 ON CONFLICT DO NOTHING;

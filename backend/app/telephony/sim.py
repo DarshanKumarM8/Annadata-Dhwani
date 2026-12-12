@@ -193,6 +193,15 @@ async def sim_ws(ws: WebSocket, phone: str = "+919800000001"):
     except (WebSocketDisconnect, RuntimeError):
         pass
     finally:
+        if holds_lock and call_id:                                    # the phone vanished mid-call: free its line
+            ACTIVE.pop(call_id, None)
+            try:
+                await mark_dropped(phone)
+                await guard.release_lock(phone, call_id)
+                if cur_job:
+                    await jobs.on_call_end(cur_job, answered=True)
+            except Exception:
+                log.exception("cleanup after a dropped phone failed")  # the lock then expires by itself
         if LINES.get(phone) is line:
             LINES.pop(phone, None)
         if line["incoming"]:                                          # socket died while an offer call was ringing

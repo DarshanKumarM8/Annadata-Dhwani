@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 
 from .. import cache, db
 from ..config import settings
+from ..services import limits
 from ..services.phones import normalise_phone
 
 router = APIRouter(prefix="/api/auth")
@@ -55,17 +56,20 @@ def require(*roles: str):
 
 
 @router.post("/buyer/login")
-async def buyer_login(body: dict):
+async def buyer_login(body: dict, request: Request):
     email = str(body.get("email", "")).strip().lower()
     password = str(body.get("password", ""))
     if not email or not password:
         return JSONResponse({"error": "BAD_CREDENTIALS"}, status_code=401)
+    if await limits.ip_blocked(request):
+        return JSONResponse({"error": "LOCKED"}, status_code=429)
     key = f"rl:login:{email}"
     if int(await cache.redis.get(key) or 0) >= MAX_FAILS:
         return JSONResponse({"error": "LOCKED"}, status_code=429)
     row = await db.pool.fetchrow("SELECT id, org_name, status, password_hash FROM buyers WHERE email = $1", email)
     ok = bool(row) and await asyncio.to_thread(bcrypt.checkpw, password.encode(), row["password_hash"].encode())
     if not ok:
+        await limits.ip_failed(request)
         if await cache.redis.incr(key) == 1:
             await cache.redis.expire(key, LOCK_S)
         return JSONResponse({"error": "BAD_CREDENTIALS"}, status_code=401)
@@ -80,17 +84,20 @@ async def buyer_login(body: dict):
 
 
 @router.post("/admin/login")
-async def admin_login(body: dict):
+async def admin_login(body: dict, request: Request):
     email = str(body.get("email", "")).strip().lower()
     password = str(body.get("password", ""))
     if not email or not password:
         return JSONResponse({"error": "BAD_CREDENTIALS"}, status_code=401)
+    if await limits.ip_blocked(request):
+        return JSONResponse({"error": "LOCKED"}, status_code=429)
     key = f"rl:login:admin:{email}"
     if int(await cache.redis.get(key) or 0) >= MAX_FAILS:
         return JSONResponse({"error": "LOCKED"}, status_code=429)
     row = await db.pool.fetchrow("SELECT id, name, password_hash FROM admins WHERE email = $1 AND active", email)
     ok = bool(row) and await asyncio.to_thread(bcrypt.checkpw, password.encode(), row["password_hash"].encode())
     if not ok:
+        await limits.ip_failed(request)
         if await cache.redis.incr(key) == 1:
             await cache.redis.expire(key, LOCK_S)
         return JSONResponse({"error": "BAD_CREDENTIALS"}, status_code=401)
@@ -99,13 +106,15 @@ async def admin_login(body: dict):
 
 
 @router.post("/partner/login")
-async def partner_login(body: dict):
+async def partner_login(body: dict, request: Request):
     """Warehouse operators and bank officers (D5.4). Their accounts are created in the admin console."""
     email = str(body.get("email", "")).strip().lower()
     password = str(body.get("password", ""))
     role = body.get("role")
     if not email or not password or role not in ("warehouse", "lender"):
         return JSONResponse({"error": "BAD_CREDENTIALS"}, status_code=401)
+    if await limits.ip_blocked(request):
+        return JSONResponse({"error": "LOCKED"}, status_code=429)
     key = f"rl:login:{role}:{email}"
     if int(await cache.redis.get(key) or 0) >= MAX_FAILS:
         return JSONResponse({"error": "LOCKED"}, status_code=429)
@@ -113,6 +122,7 @@ async def partner_login(body: dict):
     row = await db.pool.fetchrow(f"SELECT id, name, sample, password_hash FROM {table} WHERE email = $1 AND active", email)
     ok = bool(row) and await asyncio.to_thread(bcrypt.checkpw, password.encode(), row["password_hash"].encode())
     if not ok:
+        await limits.ip_failed(request)
         if await cache.redis.incr(key) == 1:
             await cache.redis.expire(key, LOCK_S)
         return JSONResponse({"error": "BAD_CREDENTIALS"}, status_code=401)

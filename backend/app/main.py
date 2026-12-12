@@ -1,6 +1,9 @@
 """FastAPI entry point. Run from backend/:  uvicorn app.main:app --port 8000. Owner: Darshan."""
 import asyncio
 import logging
+import os
+import re
+import time
 from pathlib import Path
 from contextlib import asynccontextmanager
 
@@ -12,10 +15,11 @@ from . import cache, db, migrate
 from .config import ROOT, production_problems, settings
 from .engine.deps import PgDeps
 from .api import admin, advice, agent, agent_ui, auth, buyer, clusters, ops, partner, ws
-from .services import bidding, errlog, jobs, scheduler, sweeper
+from .engine import guard
+from .services import bidding, errlog, jobs, obs, scheduler, sweeper
 from .telephony import exotel, sim
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+obs.setup_logging(os.getenv("LOG_FORMAT", "text" if settings.demo_mode else "json") == "json")
 errlog.install()
 
 SAMPLE = ROOT / "contracts" / "fixtures" / "sample.wav"
@@ -55,6 +59,7 @@ async def lifespan(app: FastAPI):
     async with pool.acquire() as conn:
         await migrate.apply(conn)                  # schema changes land before anything reads the tables
     await cache.connect()
+    await guard.clear_locks()
     app.state.deps = PgDeps(pool)
     if settings.provider == "exotel" and not settings.public_base_url.startswith("https://"):
         logging.getLogger("startup").warning("PUBLIC_BASE_URL=%s is not an https address: Exotel cannot fetch the prompts", settings.public_base_url)
@@ -79,6 +84,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Annadata Dhwani", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins(), allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(obs.Observe)
 app.include_router(sim.router)
 app.include_router(exotel.router)
 app.include_router(ops.router)
@@ -150,6 +156,11 @@ async def health():
         out["redis"] = "ok"
         age = await db.pool.fetchval("SELECT current_date - max(price_date) FROM mandi_prices")
         out["price_age_days"] = age
+        out["queue_depth"] = await db.pool.fetchval("SELECT count(*) FROM call_jobs WHERE status = 'QUEUED'")
+        out["budget"] = {"calls_today": int(await cache.redis.get(f"budget:calls:{time.strftime('%Y%m%d')}") or 0),
+                         "limit": settings.daily_call_budget}
+        err = next((e for e in errlog.recent(50) if e["logger"].startswith("exotel")), None)
+        out["last_exotel_error"] = err and {"at": err["at"], "message": re.sub(r"\d{6,}", "***", err["message"])[:120]}
         if age is None or age > scheduler.STALE_DAYS:
             out["alarms"] = ["PRICES_STALE"]               # the daily price runs are failing: farmers get old reference prices
     except Exception:

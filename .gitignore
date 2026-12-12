@@ -20,3 +20,7 @@ uploads/
 .DS_Store
 Thumbs.db
 *.tsbuildinfo
+# end-to-end build
+frontend/dist-e2e/
+# local backups (personal data)
+backups/

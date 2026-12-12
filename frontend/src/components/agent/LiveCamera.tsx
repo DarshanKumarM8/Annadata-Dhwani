@@ -42,6 +42,25 @@ function currentPosition(): Promise<GeolocationPosition | null> {
   );
 }
 
+/** Scales a photo down to the same size and weight as one taken here. Falls back to the original if the browser cannot. */
+async function shrink(file: File): Promise<File> {
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, MAX_WIDTH / bmp.width);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bmp.width * scale);
+    canvas.height = Math.round(bmp.height * scale);
+    canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    for (let q = 0.85; q >= 0.4; q -= 0.15) {
+      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", q));
+      if (blob && blob.size <= MAX_BYTES) return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+    }
+  } catch {
+    /* unreadable format: let the server say so */
+  }
+  return file;
+}
+
 export default function LiveCamera({ preview, onCapture, onClear }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -148,7 +167,8 @@ export default function LiveCamera({ preview, onCapture, onClear }: Props) {
       meta.lon = pos.coords.longitude;
       meta.accuracy = pos.coords.accuracy;
     }
-    onCapture(file, await readAsDataUrl(file), meta);
+    const small = await shrink(file);                       // the phone's own camera gives photos too big to upload
+    onCapture(small, await readAsDataUrl(small), meta);
   };
 
   if (preview) {

@@ -61,6 +61,13 @@ async def main(floor: int | None, reset: bool) -> None:
         for month in (10, 11, 12):
             await c.execute("INSERT INTO crop_calendar VALUES ('KA-MANDYA',$1,$2,$3) ON CONFLICT DO NOTHING",
                             month, crop, rank)
+    # the ten-crop order for every month, as migration 005 and db/002_reference.sql give a district: on a fresh database the
+    # migration runs before any district exists, so it adds nothing there
+    await c.execute("""INSERT INTO crop_calendar (district_code, month, crop_code, rank)
+        SELECT 'KA-MANDYA', m, x.crop, x.ord FROM generate_series(1, 12) AS m
+        CROSS JOIN unnest(ARRAY['ragi','paddy_common','maize','tur','groundnut','jowar','green_gram','black_gram','sunflower',
+                                'horse_gram']) WITH ORDINALITY AS x(crop, ord)
+        ON CONFLICT DO NOTHING""")
     await c.execute("""INSERT INTO deduction_rules VALUES ('KA-MANDYA',50,10,0.02,'assumed, to confirm with FPO')
                        ON CONFLICT DO NOTHING""")
     await c.execute("INSERT INTO fpos (id,name,district_code,payee_details) VALUES ($1::uuid,'Dev FPO','KA-MANDYA','UPI dev@bank') "

@@ -6,6 +6,7 @@ import pytest
 from app.config import settings
 
 os.environ["DATA_GOV_KEY"] = ""                     # tests never call the live price service
+os.environ.setdefault("SEED_PASSWORD", "change-me")   # what the test seed uses when there is no .env (CI)
 
 
 @pytest.fixture(autouse=True, scope="session")

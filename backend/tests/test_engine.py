@@ -74,7 +74,7 @@ async def test_happy_path_first_call():
 async def test_returning_farmer_skips_lang_and_consent():
     acts, _ = await walk(FakeDeps(), [])
     assert acts[0].state == "CROP"
-    assert acts[0].clips == ["crop_menu_intro", "cropkey_ragi_1", "cropkey_maize_2", "helper_key_0"]
+    assert acts[0].clips == ["crop_menu_intro", "cropkey_ragi_1", "cropkey_maize_2", "crop_other_0"]
 
 
 async def test_hindi_choice_sets_language():
@@ -141,8 +141,27 @@ async def test_pin_with_no_point_nearby_and_pin_skipped():
     assert acts[-1].clips[:3] == ["pin_skipped", "not_registered", "helper_will_call"]
 
 
-async def test_help_key_from_crop():
-    acts, _ = await walk(FakeDeps(), ["0"])
+async def test_crop_not_in_menu_is_recorded_on_the_simulator():
+    acts, s = await walk(FakeDeps(), ["0"])
+    a = acts[-1]
+    assert a.state == "SPEAK_CROP" and a.clips == ["say_crop"] and a.record_s == 3
+    for kind, digits in (("recorded", ""), ("timeout", ""), ("digits", "5")):
+        acts, s = await walk(FakeDeps(), ["0"])
+        a, s = await call(FakeDeps(), s, kind, digits)
+        assert a.state == "HELP" and a.hangup and a.clips[:2] == ["crop_noted", "helper_will_call"]
+        assert s["data"]["help_reason"] == "UNLISTED_CROP"
+
+
+async def test_crop_not_in_menu_on_a_real_line_goes_straight_to_a_helper():
+    d = FakeDeps()
+    d.provider = "exotel"
+    a, s = await handle_event(d, None, Event(kind="start", call_id="c1", phone="+919800000001", provider="exotel"))
+    a, s = await call(d, s, "digits", "0")
+    assert a.state == "HELP" and a.clips[0] == "crop_noted" and a.record_s == 0
+
+
+async def test_help_key_from_main_menu():
+    acts, _ = await walk(FakeDeps(live={"ragi"}), ["0"])
     assert acts[-1].state == "HELP" and acts[-1].hangup and acts[-1].clips[-2:] == ["d_0", "d_7"]
 
 
@@ -278,7 +297,7 @@ async def test_commit_conflict_is_reported_not_crashed():
 
 
 async def test_events_after_terminal_hang_up_now():
-    _, s = await walk(FakeDeps(), ["0"])                      # HELP
+    _, s = await walk(FakeDeps(live={"ragi"}), ["0"])                      # HELP
     a, _ = await call(FakeDeps(), s, "digits", "1")
     assert a.hangup_now
 

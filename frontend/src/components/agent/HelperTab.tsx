@@ -2,15 +2,16 @@
 //   Claim -> Call (masked bridge, 2-digit code shown once) -> Enter listing for the farmer (the farmer confirms it by phone) -> Resolve.
 // The farmer's phone number is never sent to this screen.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError } from "../../lib/api";
+import { api, API_BASE, ApiError, getToken } from "../../lib/api";
 import { useEvents } from "../../lib/ws";
 
 export interface Ticket {
   id: string;
   village: string;
   pin?: string | null;
+  has_recording?: boolean;
   first_name: string;
-  reason: "IVR_FAIL_3" | "UNKNOWN_CALLER" | "HELP_KEY";
+  reason: "IVR_FAIL_3" | "UNKNOWN_CALLER" | "HELP_KEY" | "UNLISTED_CROP";
   status: "OPEN" | "ASSIGNED";
   waiting_s: number;
   mine: boolean;
@@ -27,6 +28,7 @@ interface Crop { code: string; name: string; max_qtl: number; min_price: number;
 const REASON: Record<string, string> = {
   IVR_FAIL_3: "Three failed calls",
   UNKNOWN_CALLER: "Number not registered",
+  UNLISTED_CROP: "Crop not in the menu",
   HELP_KEY: "Pressed 0 for a helper",
 };
 const PROXY: Record<string, string> = {
@@ -147,6 +149,32 @@ function ListingForm({ t, onDone }: { t: Ticket; onDone: () => void }) {
   );
 }
 
+/** The crop name the farmer spoke, fetched with the agent's sign-in (the file is not public). */
+function Recording({ id }: { id: string }) {
+  const [url, setUrl] = useState("");
+  const [failed, setFailed] = useState(false);
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+
+  async function load() {
+    try {
+      const res = await fetch(`${API_BASE}/api/agent/triage/${id}/recording`, { headers: { Authorization: `Bearer ${getToken()}` } });
+      if (!res.ok) throw new Error();
+      setFailed(false);
+      setUrl(URL.createObjectURL(await res.blob()));
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  if (url) return <audio className="mt-2 w-full" src={url} controls autoPlay />;
+  return (
+    <div className="mt-2">
+      <button type="button" className="rounded-lg bg-slate-600 px-3 py-2 text-sm font-semibold" onClick={load}>▶ Hear the crop name</button>
+      {failed && <p className="mt-1 text-xs text-rose-300">The recording could not be loaded.</p>}
+    </div>
+  );
+}
+
 function Card({ t, onChanged }: { t: Ticket; onChanged: () => void }) {
   const [code, setCode] = useState<{ code: string; mode: string } | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -176,6 +204,8 @@ function Card({ t, onChanged }: { t: Ticket; onChanged: () => void }) {
         </div>
         {t.claimed && <span className={`rounded-full px-2 py-0.5 text-[11px] ${t.mine ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-600/40 text-slate-300"}`}>{t.mine ? "Yours" : "Taken"}</span>}
       </div>
+
+      {t.has_recording && (t.mine ? <Recording id={t.id} /> : <p className="mt-2 text-xs text-slate-400">Claim to hear the crop name they said.</p>)}
 
       {t.needs_review && (
         <p className="mt-2 rounded-lg bg-amber-500/15 p-2 text-xs text-amber-200">{REVIEW[t.review_note ?? ""] ?? "Needs your attention."}</p>

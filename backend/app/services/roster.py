@@ -12,7 +12,7 @@ import re
 import uuid
 
 from ..config import settings
-from . import audit, clustering
+from . import audit, clustering, helper
 from .phones import normalise_phone
 
 MAX_DISTANCE_M = 5000
@@ -193,11 +193,13 @@ async def delete_farmer(pool, who: dict, farmer_id: str) -> dict:
         await conn.execute("UPDATE call_sessions SET phone = $2, data = '{}'::jsonb WHERE phone = $1", f["phone"], gone)
         await conn.execute("UPDATE call_jobs SET phone = $2, status = CASE WHEN status = 'QUEUED' THEN 'CANCELLED' ELSE status END WHERE phone = $1",
                            f["phone"], gone)
-        await conn.execute("UPDATE triage_tickets SET phone = $2, status = 'RESOLVED' WHERE phone = $1", f["phone"], gone)
+        voices = await conn.fetch("SELECT recording FROM triage_tickets WHERE phone = $1 AND recording IS NOT NULL", f["phone"])
+        await conn.execute("UPDATE triage_tickets SET phone = $2, status = 'RESOLVED', recording = NULL WHERE phone = $1", f["phone"], gone)
         await conn.execute("""INSERT INTO consent_log (farmer_id, version, lang, session_id, digit)
                               VALUES ($1::uuid, 'DELETION', '-', $2::uuid, 'D')""", farmer_id, uuid.uuid4())
         await audit.log(conn, who, "farmer.delete", "farmer", farmer_id, {"was_blocked": f["status"] == "BLOCKED"},
                         {"status": "DELETED", "lots_withdrawn": len(lots)})
+    helper.drop_recordings(v["recording"] for v in voices)
     return {"status": "DELETED", "lots_withdrawn": len(lots)}
 
 

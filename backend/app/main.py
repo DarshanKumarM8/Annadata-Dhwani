@@ -39,7 +39,7 @@ async def _warm_prompts() -> None:
     """Mix the prompts every call starts with, so the first caller of the day does not wait for audio to be built."""
     from .engine.audio_shim import mix_url
     sets = [["welcome", "kn:lang_option", "hi:lang_option", "en:lang_option"], ["consent"], ["main_menu_v4"], ["ask_qty"],
-            ["crop_menu_intro", "cropkey_ragi_1", "cropkey_paddy_common_2", "cropkey_maize_3", "helper_key_0"]]
+            ["crop_menu_intro", "cropkey_ragi_1", "cropkey_paddy_common_2", "cropkey_maize_3", "crop_other_0"]]
     try:
         for lang in ("kn", "hi", "en"):
             for clips in sets:

@@ -19,14 +19,14 @@ class Ten(FakeDeps):
 
 async def test_first_page_has_intro_three_crops_more_and_helper():
     acts, _ = await walk(Ten(), [])
-    assert acts[0].clips == ["crop_menu_intro", "cropkey_ragi_1", "cropkey_paddy_common_2", "cropkey_maize_3", "crop_more_9", "helper_key_0"]
+    assert acts[0].clips == ["crop_menu_intro", "cropkey_ragi_1", "cropkey_paddy_common_2", "cropkey_maize_3", "crop_more_9", "crop_other_0"]
 
 
 async def test_nine_turns_the_pages_to_the_end():
     acts, s = await walk(Ten(), ["9", "9", "9"])
-    assert acts[1].clips == ["cropkey_tur_1", "cropkey_groundnut_2", "cropkey_jowar_3", "crop_more_9", "helper_key_0"]
-    assert acts[2].clips == ["cropkey_green_gram_1", "cropkey_black_gram_2", "cropkey_sunflower_3", "crop_more_9", "helper_key_0"]
-    assert acts[3].clips == ["cropkey_horse_gram_1", "crop_last_page"]            # page 4 of 4: nothing more, say so
+    assert acts[1].clips == ["cropkey_tur_1", "cropkey_groundnut_2", "cropkey_jowar_3", "crop_more_9", "crop_other_0"]
+    assert acts[2].clips == ["cropkey_green_gram_1", "cropkey_black_gram_2", "cropkey_sunflower_3", "crop_more_9", "crop_other_0"]
+    assert acts[3].clips == ["cropkey_horse_gram_1", "crop_end", "crop_other_0"]            # page 4 of 4: nothing more, say so
     assert acts[3].state == "CROP" and s["data"]["page"] == 3
 
 
@@ -50,9 +50,9 @@ async def test_keys_beyond_the_page_are_invalid():
     assert acts[-1].clips[0] == "bad_input"
 
 
-async def test_zero_is_a_helper_on_every_page():
+async def test_zero_is_crop_not_listed_on_every_page():
     acts, _ = await walk(Ten(), ["9", "9", "0"])
-    assert acts[-1].state == "HELP"
+    assert acts[-1].state == "SPEAK_CROP"
 
 
 async def test_a_retry_stays_on_the_same_page_and_paging_resets_the_retry_count():
@@ -66,10 +66,10 @@ async def test_a_retry_stays_on_the_same_page_and_paging_resets_the_retry_count(
 
 async def test_short_menus_are_unchanged_and_nine_is_not_a_key():
     acts, _ = await walk(Ten(menu=["ragi", "maize"]), ["9"])
-    assert acts[0].clips == ["crop_menu_intro", "cropkey_ragi_1", "cropkey_maize_2", "helper_key_0"]
+    assert acts[0].clips == ["crop_menu_intro", "cropkey_ragi_1", "cropkey_maize_2", "crop_other_0"]
     assert acts[-1].clips[0] == "bad_input"
     acts, _ = await walk(Ten(menu=TEN[:3]), [])
-    assert acts[0].clips[-2:] == ["cropkey_maize_3", "helper_key_0"]               # exactly one page: no "9 for more"
+    assert acts[0].clips[-2:] == ["cropkey_maize_3", "crop_other_0"]               # exactly one page: no "9 for more"
 
 
 async def test_the_farmer_id_reaches_the_menu_so_own_crops_can_come_first():

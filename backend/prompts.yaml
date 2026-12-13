@@ -927,3 +927,23 @@ point_none:
   kn: ಈ ಪಿನ್ ಕೋಡ್ ಹತ್ತಿರ ನಮ್ಮ ಸಂಗ್ರಹ ಕೇಂದ್ರ ಇನ್ನೂ ಇಲ್ಲ.
   hi: इस पिन कोड के पास अभी हमारा कोई संग्रह केंद्र नहीं है।
   reviewed: false
+crop_other_0:
+  en: If your crop is not here, press zero.
+  kn: ನಿಮ್ಮ ಬೆಳೆ ಇಲ್ಲಿ ಇಲ್ಲದಿದ್ದರೆ ಸೊನ್ನೆ ಒತ್ತಿ.
+  hi: अगर आपकी फसल यहां नहीं है, तो शून्य दबाएं।
+  reviewed: false
+crop_end:
+  en: Those are all the crops.
+  kn: ಇವೇ ಎಲ್ಲಾ ಬೆಳೆಗಳು.
+  hi: बस इतनी ही फसलें हैं।
+  reviewed: false
+say_crop:
+  en: Say the name of your crop now.
+  kn: ಈಗ ನಿಮ್ಮ ಬೆಳೆಯ ಹೆಸರನ್ನು ಹೇಳಿ.
+  hi: अब अपनी फसल का नाम बोलिए।
+  reviewed: false
+crop_noted:
+  en: We have noted that your crop is not in the list.
+  kn: ನಿಮ್ಮ ಬೆಳೆ ಪಟ್ಟಿಯಲ್ಲಿ ಇಲ್ಲ ಎಂದು ದಾಖಲಿಸಿದ್ದೇವೆ.
+  hi: हमने दर्ज कर लिया है कि आपकी फसल सूची में नहीं है।
+  reviewed: false

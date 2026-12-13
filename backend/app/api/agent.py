@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 import asyncpg
 import bcrypt
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from .. import cache, db
 from ..config import settings
@@ -165,6 +165,13 @@ async def _place_bridge(agent_phone: str, farmer_phone: str, tid: str) -> str | 
         if n[-10:].startswith("980000") or (settings.team_phones and n[-10:] not in settings.team_phones):
             return "simulated"
     return "exotel" if await provider.bridge(agent_phone, farmer_phone, tid) else None
+
+
+@router.get("/agent/triage/{tid}/recording")
+async def recording(tid: str, who: dict = Depends(require("agent"))):
+    """The crop name the farmer spoke. Only for the agent who claimed the ticket."""
+    data, mime = await helper.recording_for(db.pool, tid, who["sub"], await _fpo(who["sub"]))
+    return Response(data, media_type=mime, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/agent/triage/{tid}/bridge")

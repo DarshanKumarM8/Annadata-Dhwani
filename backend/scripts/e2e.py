@@ -135,7 +135,8 @@ async def run() -> None:
         await wait_http(WEB)
         async with async_playwright() as p:
             channel = os.getenv("E2E_CHANNEL", "msedge")
-            browser = await p.chromium.launch(channel=None if channel == "chromium" else channel)
+            browser = await p.chromium.launch(channel=None if channel == "chromium" else channel,
+                                              args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"])
             await scenario(browser)
             await browser.close()
     finally:
@@ -401,6 +402,33 @@ async def scenario(browser) -> None:
         return "warehouse distance, a watch, district and state totals, and the place filter"
 
     await step("buyer map", buyer_map, buyer)
+
+    async def crop_not_listed():
+        await db.execute("UPDATE call_jobs SET status = 'CANCELLED' WHERE status = 'QUEUED'")   # no other call rings in between
+        r = aioredis.from_url(ENV["REDIS_URL"])
+        await r.flushdb()      # earlier steps leave a line lock and the 20 s repeat guard on this number
+        await r.aclose()
+        await sim.goto(WEB + "/sim")
+        await sim.get_by_role("button", name="Enable sound").first.click()
+        await phone.missed_call()
+        await expect(sim.get_by_text(re.compile("In Call · (MAIN|CROP)")).first).to_be_visible(timeout=20000)
+        if await sim.get_by_text("In Call · MAIN").count():
+            await phone.press("1", "CROP")
+        await phone.press("0", "SPEAK_CROP")
+        for _ in range(120):                 # the prompt plays, then 3 seconds are recorded
+            row = await db.fetchrow("SELECT reason, recording FROM triage_tickets WHERE status = 'OPEN'")
+            if row and row["recording"]:
+                break
+            await sim.wait_for_timeout(500)
+        assert row and row["reason"] == "UNLISTED_CROP" and row["recording"], f"no recording on the ticket: {row}"
+        await agent.goto(WEB + "/agent")
+        await agent.get_by_role("button", name=re.compile("Help")).first.click()
+        await agent.get_by_role("button", name="Claim").first.click()
+        await agent.get_by_role("button", name=re.compile("Hear the crop name")).click()
+        await expect(agent.locator("audio")).to_be_visible()
+        return "pressed 0, spoke into a fake microphone, the agent claimed the ticket and played it"
+
+    await step("a crop that is not in the menu reaches the agent", crop_not_listed, sim)
 
     async def no_errors():
         assert not errors, "; ".join(errors[:3])

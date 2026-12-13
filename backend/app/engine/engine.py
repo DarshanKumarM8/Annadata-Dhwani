@@ -13,7 +13,7 @@ from datetime import date
 
 from . import flows
 from .actions import Action, Event
-from .flows import GUARD_FACTOR, PIN_STATES, RESUMABLE, TERMINAL
+from .flows import GUARD_FACTOR, PIN_STATES, RECORD_PROVIDERS, RESUMABLE, TERMINAL
 
 log = logging.getLogger("engine")
 MAX_RETRIES = 2
@@ -51,6 +51,8 @@ async def _enter(deps, s: dict, state: str, prefix: list[str] | None = None) -> 
         d["lots"] = await deps.live_lots(s["farmer_id"])
     elif state == "PRICE":
         d["floor"] = await deps.get_floor(s["district_code"], d["crop"])
+    elif state == "SPEAK_CROP":      # the ticket first: hanging up during the recording still reaches a helper
+        await deps.open_ticket(s["phone"], s["farmer_id"], "UNLISTED_CROP")
     elif state in ("HELP", "NOT_REGISTERED"):
         reason = "UNKNOWN_CALLER" if state == "NOT_REGISTERED" else d.get("help_reason", "HELP_KEY")
         d["verbal_code"] = await deps.open_ticket(s["phone"], s["farmer_id"], reason)
@@ -340,7 +342,12 @@ async def _apply(deps, s: dict, digits: str) -> Action | None:
 
     if st == "CROP":
         if one == "0":
-            return await _enter(deps, s, "HELP")
+            if d.get("advice"):
+                return await _enter(deps, s, "HELP")
+            d["help_reason"] = "UNLISTED_CROP"
+            if s["provider"] in RECORD_PROVIDERS:
+                return await _enter(deps, s, "SPEAK_CROP")
+            return await _enter(deps, s, "HELP", ["crop_noted"])
         menu, page = d.get("menu", []), d.get("page", 0)
         if one == "9" and flows.has_next_page(d):          # "press 9 for more crops"
             d["page"], s["retries"] = page + 1, 0
@@ -479,6 +486,8 @@ async def handle_event(deps, s: dict | None, ev: Event) -> tuple[Action, dict | 
     if deps.now() - s["started_at"] > deps.call_cap_s:       # session stays, so the next call resumes
         return Action(clips=["bye"], lang=s["lang"], state=s["state"], hangup=True), s
 
+    if s["state"] == "SPEAK_CROP":        # recorded, silent or a key pressed: the helper calls in every case
+        return await _enter(deps, s, "HELP", ["crop_noted"]), s
     if ev.kind == "timeout" or not ev.digits:
         return await _retry(deps, s, invalid=False), s
     if ev.digits == REPEAT_KEY and s["state"] in REPEATABLE:        # "press 8 to repeat": replay, no retry used

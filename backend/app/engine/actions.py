@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 @dataclass
 class Event:
-    kind: str                      # "start" | "digits" | "timeout" | "hangup"
+    kind: str                      # "start" | "digits" | "timeout" | "hangup" | "recorded"
     digits: str = ""               # collected string for kind == "digits"
     call_id: str = ""
     phone: str = ""                # needed on "start"
@@ -26,3 +26,4 @@ class Action:
     state: str = ""
     hangup: bool = False           # hang up after the clips have played
     hangup_now: bool = False       # hang up immediately, nothing to play
+    record_s: int = 0              # after the clips, record the caller for this many seconds (only adapters that can)

@@ -83,6 +83,7 @@ demo or simulator mode only).
 | `POST /api/agent/clusters/{cid}/verification` | agent | verification |
 | `GET /api/agent/crops` | agent | Crops an agent can list for a farmer, with the limits the phone enforces. |
 | `POST /api/agent/triage/{tid}/claim` | agent | claim |
+| `GET /api/agent/triage/{tid}/recording` | agent | The crop name the farmer spoke. Only for the agent who claimed the ticket. |
 | `POST /api/agent/triage/{tid}/bridge` | agent | Masked call between the agent and the farmer. Shows the 2-digit code once (the farmer was told it on the IVR: it proves who is calling), and starts the call. A second try is 409 CODE_USED; after 24 hours 409 CODE_EXPIRED. The ticket stays open until resolved. |
 | `POST /api/agent/triage/{tid}/resolve` | agent | resolve |
 | `POST /api/agent/triage/{tid}/proxy-listing` | agent | proxy listing |

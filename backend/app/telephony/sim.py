@@ -7,10 +7,14 @@ Reliability gates (engine/guard.py): missed-call dedupe and limits before ringin
 Extra server message beyond C6, ignorable by clients: {"t":"info","reason":"DUPLICATE|RATE_LIMITED|BUDGET|BUSY"}
 sent when a missed call is not answered with a callback.
 
+Crop not in the menu (D7.5): a `play` with record_s > 0 asks the phone to record; it answers
+{"t":"recording","data": base64} or a timeout.
+
 Outbound calls (D6): services/jobs.py asks place_call() to ring a phone for a BID_OFFER job. The browser phone gets
 the same {"t":"ring"} message as for a callback, and answering starts the offer flow instead of a listing.
 """
 import asyncio
+import base64
 import logging
 import random
 import time
@@ -18,13 +22,14 @@ import uuid
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from .. import db
 from ..config import settings
 from ..engine import guard
 from ..engine.actions import Action, Event
 from ..engine.audio_shim import mix_url
 from ..engine.debounce import Debouncer
 from ..engine.service import log_dropped, mark_dropped, process
-from ..services import jobs
+from ..services import helper, jobs
 
 log = logging.getLogger("sim")
 router = APIRouter()
@@ -111,7 +116,7 @@ async def sim_ws(ws: WebSocket, phone: str = "+919800000001"):
         await guard.extend_lock(phone, call_id)
         await ws.send_json({"t": "play", "call_id": call_id, "audio_url": mix_url(action.clips, action.lang),
                             "max_digits": action.max_digits, "finish_on_key": action.finish_on_key,
-                            "timeout_s": action.timeout_s, "state": action.state})
+                            "timeout_s": action.timeout_s, "state": action.state, "record_s": action.record_s})
         if action.hangup:
             cid = call_id
             await asyncio.sleep(settings.sim_hangup_delay)
@@ -182,6 +187,13 @@ async def sim_ws(ws: WebSocket, phone: str = "+919800000001"):
                     if act.finish_on_key:
                         swallow = (act.finish_on_key, ts)
                     await run(Event(kind="digits", digits=buf, ts_ms=ts), f"{call_id}:k{cseq or ts}")
+            elif t == "recording" and act and act.record_s and call_id and msg.get("call_id") == call_id:
+                try:
+                    audio = base64.b64decode(str(msg.get("data", ""))[:helper.MAX_RECORDING * 2], validate=True)
+                    await helper.save_recording(db.pool, phone, audio)
+                except Exception:
+                    log.exception("recording not saved")          # the ticket is already open: a helper still calls
+                await run(Event(kind="recorded"))
             elif t == "timeout" and act and call_id and msg.get("call_id") == call_id:
                 if buf and act.finish_on_key:                         # timeout ends multi-digit entry
                     await run(Event(kind="digits", digits=buf))

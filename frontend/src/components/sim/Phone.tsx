@@ -46,6 +46,7 @@ interface PlayMsg {
   finish_on_key: string;
   timeout_s: number;
   state: string;
+  record_s?: number;
 }
 
 interface PhoneProps {
@@ -178,7 +179,7 @@ export const Phone: React.FC<PhoneProps> = ({
 
   const sendWs = useCallback((msg: Record<string, unknown>) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
-      addLog("sent", msg);
+      addLog("sent", msg.t === "recording" ? { ...msg, data: "(audio)" } : msg);
       wsRef.current.send(JSON.stringify(msg));
     } else {
       addLog("info", "Message not sent: WebSocket is not connected");
@@ -200,6 +201,30 @@ export const Phone: React.FC<PhoneProps> = ({
       timeoutTimerRef.current = null;
     }
   }, []);
+
+  /** "Say the name of your crop": record from the computer's microphone. Without one, stay silent like a real caller. */
+  const record = useCallback(async (msg: PlayMsg) => {
+    const current = () => currentPlayRef.current === msg;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (e) => chunks.push(e.data);
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        if (!current()) return;                       // hung up or pressed a key meanwhile
+        const reader = new FileReader();
+        reader.onload = () => sendWs({ t: "recording", call_id: msg.call_id, data: String(reader.result).split(",")[1] ?? "" });
+        reader.readAsDataURL(new Blob(chunks, { type: recorder.mimeType }));
+      };
+      addLog("info", `Recording for ${msg.record_s} seconds: say the crop name`);
+      recorder.start();
+      setTimeout(() => recorder.stop(), (msg.record_s ?? 3) * 1000);
+    } catch {
+      addLog("info", "No microphone: nothing recorded");
+      if (current()) sendWs({ t: "timeout", call_id: msg.call_id, seq: ++seqRef.current });
+    }
+  }, [sendWs, addLog]);
 
   const playAudio = useCallback((msg: PlayMsg) => {
       stopAudio();
@@ -225,6 +250,7 @@ export const Phone: React.FC<PhoneProps> = ({
           audioSourceRef.current = source;
           source.onended = () => {
             if (audioSourceRef.current === source) audioSourceRef.current = null;
+            if (msg.record_s) { void record(msg); return; }
             if (msg.timeout_s <= 0 || msg.max_digits <= 0) return;
             const seq = ++seqRef.current;
             timeoutTimerRef.current = setTimeout(() => {
@@ -240,7 +266,7 @@ export const Phone: React.FC<PhoneProps> = ({
           addLog("info", `Audio playback failed: ${reason}`);
         }
       })();
-    }, [stopAudio, sendWs, addLog]);
+    }, [stopAudio, sendWs, addLog, record]);
 
   const enableSound = useCallback(async () => {
     try {
@@ -394,6 +420,7 @@ export const Phone: React.FC<PhoneProps> = ({
       }
 
       playDtmf(key);
+      if (currentPlayRef.current?.record_s) currentPlayRef.current = null;     // a key ends the recording step
 
       const seq1 = ++seqRef.current;
       const digit1 = { t: "digit", call_id: callId, d: key, ts_ms: Date.now(), seq: seq1 };

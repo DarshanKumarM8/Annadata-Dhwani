@@ -8,11 +8,13 @@ the platform, hears the crop, quantity and price and presses 1. The values are f
 is exactly what is stored.
 """
 import logging
+import uuid
 
 import asyncpg
 
 from .. import cache, db
 from ..api.auth import ApiError
+from ..config import settings
 from . import audit, clustering, events
 
 log = logging.getLogger("helper")
@@ -33,6 +35,8 @@ async def open_ticket(pool, phone: str, farmer_id, reason: str, code: str) -> st
                                   phone, farmer_id, reason, code)
         if tid:
             seqs.append(await _ping(conn, tid))
+        if reason == "UNLISTED_CROP":         # an open ticket for something else now also carries the crop question
+            await conn.execute("UPDATE triage_tickets SET reason = $2 WHERE phone = $1 AND status = 'OPEN'", phone, reason)
         spoken = await conn.fetchval("""SELECT verbal_code FROM triage_tickets
                                         WHERE phone = $1 AND status IN ('OPEN','ASSIGNED')""", phone)
     await events.publish(seqs)
@@ -51,6 +55,60 @@ async def set_place(pool, phone: str, pin: str, point_id: str | None) -> None:
     await events.publish(seqs)
 
 
+# what a browser microphone produces; anything else is refused, so a page or script can never be stored and served back
+AUDIO = {"audio/webm": b"\x1a\x45\xdf\xa3", "audio/ogg": b"OggS", "audio/mp4": b"ftyp", "audio/wav": b"RIFF"}
+EXT = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/wav": "wav"}
+MAX_RECORDING = 300_000
+
+
+def _kind(data: bytes) -> str | None:
+    for mime, magic in AUDIO.items():
+        if data[4:8] == magic if mime == "audio/mp4" else data.startswith(magic):
+            return mime
+    return None
+
+
+def _file(name: str):
+    return settings.media_dir / "r" / name
+
+
+def drop_recordings(names) -> None:
+    for n in names:
+        if n:
+            _file(n).unlink(missing_ok=True)
+
+
+async def save_recording(pool, phone: str, data: bytes) -> bool:
+    """Attach the caller's spoken crop name to their open ticket. False if there is no ticket or the bytes are not audio."""
+    mime = _kind(data) if len(data) <= MAX_RECORDING else None
+    if not mime:
+        return False
+    name = f"{uuid.uuid4().hex}.{EXT[mime]}"
+    seqs: list[int] = []
+    async with pool.acquire() as conn, conn.transaction():
+        t = await conn.fetchrow("""SELECT id, recording FROM triage_tickets
+                                   WHERE phone = $1 AND status IN ('OPEN','ASSIGNED') FOR UPDATE""", phone)
+        if not t:
+            return False
+        _file(name).parent.mkdir(parents=True, exist_ok=True)
+        _file(name).write_bytes(data)
+        await conn.execute("UPDATE triage_tickets SET recording = $2 WHERE id = $1", t["id"], name)
+        seqs.append(await _ping(conn, t["id"]))
+    drop_recordings([t["recording"]])
+    await events.publish(seqs)
+    return True
+
+
+async def recording_for(pool, tid: str, agent_id: str, fpo) -> tuple[bytes, str]:
+    """The recording, for the agent who has claimed the ticket."""
+    async with pool.acquire() as conn:
+        t = await _own(conn, tid, agent_id, fpo, lock=False)
+    name = t["recording"]
+    if not name or not _file(name).is_file():
+        raise ApiError(404, "NO_RECORDING")
+    return _file(name).read_bytes(), next(m for m, e in EXT.items() if name.endswith("." + e))
+
+
 # an unknown caller who chose a collection point belongs to that point's FPO; one who chose nothing, to every FPO
 def _mine(fpo_param: str) -> str:
     return f"""(t.farmer_id IS NULL AND (t.collection_point_id IS NULL OR EXISTS (
@@ -59,7 +117,7 @@ def _mine(fpo_param: str) -> str:
 
 TICKET_SQL = """
 SELECT t.id::text, COALESCE(f.village, 'near ' || cp.name, 'Unknown') AS village, t.pin, COALESCE(split_part(f.name, ' ', 1), 'Caller') AS first_name,
-       t.reason, t.status, t.created_at, EXTRACT(EPOCH FROM now() - t.created_at)::int AS waiting_s,
+       t.reason, t.status, t.created_at, (t.recording IS NOT NULL) AS has_recording, EXTRACT(EPOCH FROM now() - t.created_at)::int AS waiting_s,
        t.agent_id::text AS agent_id, t.code_used, t.needs_review, t.review_note, (t.farmer_id IS NOT NULL) AS has_farmer,
        (t.code_expires_at IS NOT NULL AND t.code_expires_at <= now()) AS code_expired,
        p.id::text AS p_id, p.crop_code AS p_crop, p.qty_qtl AS p_qty, p.ask_price AS p_price, p.status AS p_status
@@ -77,7 +135,7 @@ def shape(r, me: str) -> dict:
     return {"id": r["id"], "village": r["village"], "first_name": r["first_name"], "reason": r["reason"], "status": r["status"],
             "created_at": r["created_at"].isoformat(), "waiting_s": r["waiting_s"], "mine": r["agent_id"] == me,
             "claimed": r["agent_id"] is not None, "code_used": r["code_used"], "code_expired": r["code_expired"],
-            "pin": r["pin"], "needs_review": r["needs_review"], "review_note": r["review_note"], "can_list": r["has_farmer"], "proxy": proxy}
+            "pin": r["pin"], "has_recording": r["has_recording"], "needs_review": r["needs_review"], "review_note": r["review_note"], "can_list": r["has_farmer"], "proxy": proxy}
 
 
 async def tickets_for(conn, fpo, me: str) -> list[dict]:
@@ -160,13 +218,14 @@ async def resolve(pool, tid: str, agent_id: str, fpo, reason: str, note: str = "
         t = await _own(conn, tid, agent_id, fpo)
         if t["status"] == "RESOLVED":
             return {"status": "RESOLVED"}
-        await conn.execute("""UPDATE triage_tickets SET status = 'RESOLVED', resolution = $2, resolved_note = $3, resolved_at = now()
-                              WHERE id = $1::uuid""", tid, reason, note or None)
+        await conn.execute("""UPDATE triage_tickets SET status = 'RESOLVED', resolution = $2, resolved_note = $3, resolved_at = now(),
+                              recording = NULL WHERE id = $1::uuid""", tid, reason, note or None)
         # a proxy lot still waiting for the farmer's answer is withdrawn: the ticket is closed, nobody should ring about it
         await conn.execute("""UPDATE listings SET status = 'WITHDRAWN' WHERE proxy_ticket_id = $1::uuid AND status = 'PENDING_CONFIRM'""", tid)
         await conn.execute("""UPDATE call_jobs SET status = 'CANCELLED', updated_at = now() WHERE kind = 'PROXY_CONFIRM'
                               AND payload->>'ticket_id' = $1 AND status IN ('QUEUED','DIALING')""", tid)
         seqs.append(await _ping(conn, tid))
+    drop_recordings([t["recording"]])            # the farmer's voice is not kept after the ticket closes
     await events.publish(seqs)
     return {"status": "RESOLVED"}
 

@@ -12,6 +12,8 @@ TERMINAL = {"DONE", "DONE_OFFER", "DONE_PROXY", "DONE_LOAN", "HELP", "BYE", "NOT
 PIN_STATES = {"LANG", "PIN", "POINT_PICK"}     # an unregistered caller finding the nearest collection point
 RESUMABLE = {"QTY", "QTY_CONFIRM", "PRICE", "GUARD", "FINAL"}
 GUARD_FACTOR = 0.97   # below afpp * 0.97 the guardrail fires
+RECORD_PROVIDERS = {"sim"}    # adapters that can record the caller. Exotel needs a recording step in its call flow first
+RECORD_S = 3
 
 # state -> (max_digits, finish_on_key, timeout_s)
 SPEC: dict[str, tuple[int, str, int]] = {
@@ -37,6 +39,7 @@ SPEC: dict[str, tuple[int, str, int]] = {
     "OFFER_CONFIRM": (1, "", 8),
     "PROXY_READBACK": (1, "", 10),
     "PIN": (6, "#", 12),
+    "SPEAK_CROP": (1, "", 8),
     "POINT_PICK": (1, "", 10),
 }
 
@@ -145,13 +148,18 @@ def clips_for(state: str, s: dict) -> list[str]:
         return ["withdraw_pick_intro", *[f"cropkey_{l['crop']}_{i}" for i, l in enumerate(d.get("lots", []), start=1)], "back_key_0"]
     if state == "WITHDRAW_CONFIRM":
         return ["withdraw_confirm_intro", *_qty(d["wd"]["qty"]), f"crop_{d['wd']['crop']}", "withdraw_confirm_keys"]
+    if state == "SPEAK_CROP":
+        return ["say_crop"]
     if state == "CROP":
         page = d.get("page", 0)
         out = ["crop_menu_intro"] if page == 0 else []
         out += [f"cropkey_{crop}_{i}" for i, crop in enumerate(page_crops(d), start=1)]
+        zero = "helper_key_0" if d.get("advice") else "crop_other_0"      # listing: 0 means "my crop is not here"
         if has_next_page(d):
-            return out + ["crop_more_9", "helper_key_0"]
-        return out + ["crop_last_page" if page > 0 else "helper_key_0"]
+            return out + ["crop_more_9", zero]
+        if page > 0:
+            return out + ["crop_end", zero]
+        return out + [zero]
     if state == "QTY":
         return ["ask_qty"]
     if state == "QTY_CONFIRM":
@@ -204,4 +212,5 @@ def build(state: str, s: dict, prefix: list[str] | None = None) -> Action:
     if state in TERMINAL:
         return Action(clips=clips, lang=s["lang"], state=state, hangup=True)
     maxd, fin, to = SPEC[state]
-    return Action(clips=clips, lang=s["lang"], max_digits=maxd, finish_on_key=fin, timeout_s=to, state=state)
+    return Action(clips=clips, lang=s["lang"], max_digits=maxd, finish_on_key=fin, timeout_s=to, state=state,
+                  record_s=RECORD_S if state == "SPEAK_CROP" else 0)

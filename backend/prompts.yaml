@@ -877,3 +877,53 @@ demand_keys:
   kn: ಈಗ ಬೆಳೆ ಪಟ್ಟಿ ಮಾಡಲು 1 ಒತ್ತಿರಿ. ಮತ್ತೆ ಕೇಳಲು 9 ಒತ್ತಿರಿ. ಮುಖ್ಯ ಮೆನುವಿಗೆ 0 ಒತ್ತಿರಿ.
   hi: अभी फसल दर्ज करने के लिए 1 दबाएं। फिर से सुनने के लिए 9 दबाएं। मुख्य मेनू के लिए 0 दबाएं।
   reviewed: false
+ask_pin:
+  en: Type the six digit PIN code of your village, then press hash. To skip, press zero.
+  kn: ನಿಮ್ಮ ಊರಿನ ಆರು ಅಂಕಿಯ ಪಿನ್ ಕೋಡ್ ಒತ್ತಿ, ನಂತರ ಹ್ಯಾಶ್ ಒತ್ತಿ. ಬಿಟ್ಟುಬಿಡಲು ಸೊನ್ನೆ ಒತ್ತಿ.
+  hi: अपने गांव का छह अंकों का पिन कोड दबाएं, फिर हैश दबाएं। छोड़ने के लिए शून्य दबाएं।
+  reviewed: false
+pin_skipped:
+  en: All right.
+  kn: ಸರಿ.
+  hi: ठीक है।
+  reviewed: false
+point_intro:
+  en: These collection points are near you.
+  kn: ಈ ಸಂಗ್ರಹ ಕೇಂದ್ರಗಳು ನಿಮಗೆ ಹತ್ತಿರದಲ್ಲಿವೆ.
+  hi: ये संग्रह केंद्र आपके पास हैं।
+  reviewed: false
+point_away:
+  en: For the one at a distance of
+  kn: 'ಈ ದೂರದಲ್ಲಿರುವ ಕೇಂದ್ರಕ್ಕೆ:'
+  hi: 'इतनी दूरी वाले केंद्र के लिए:'
+  reviewed: false
+point_km_1:
+  en: kilometres, press one.
+  kn: ಕಿಲೋಮೀಟರ್. ಒಂದನ್ನು ಒತ್ತಿ.
+  hi: किलोमीटर। एक दबाएं।
+  reviewed: false
+point_km_2:
+  en: kilometres, press two.
+  kn: ಕಿಲೋಮೀಟರ್. ಎರಡನ್ನು ಒತ್ತಿ.
+  hi: किलोमीटर। दो दबाएं।
+  reviewed: false
+point_km_3:
+  en: kilometres, press three.
+  kn: ಕಿಲೋಮೀಟರ್. ಮೂರನ್ನು ಒತ್ತಿ.
+  hi: किलोमीटर। तीन दबाएं।
+  reviewed: false
+point_none_of_these:
+  en: If none of these suit you, press zero.
+  kn: ಇವು ಯಾವುವೂ ಸೂಕ್ತವಲ್ಲದಿದ್ದರೆ ಸೊನ್ನೆ ಒತ್ತಿ.
+  hi: इनमें से कोई ठीक न हो तो शून्य दबाएं।
+  reviewed: false
+point_chosen:
+  en: Noted.
+  kn: ದಾಖಲಿಸಲಾಗಿದೆ.
+  hi: दर्ज कर लिया।
+  reviewed: false
+point_none:
+  en: We have no collection point near this PIN code yet.
+  kn: ಈ ಪಿನ್ ಕೋಡ್ ಹತ್ತಿರ ನಮ್ಮ ಸಂಗ್ರಹ ಕೇಂದ್ರ ಇನ್ನೂ ಇಲ್ಲ.
+  hi: इस पिन कोड के पास अभी हमारा कोई संग्रह केंद्र नहीं है।
+  reviewed: false

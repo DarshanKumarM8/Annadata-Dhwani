@@ -39,13 +39,32 @@ async def open_ticket(pool, phone: str, farmer_id, reason: str, code: str) -> st
     return spoken
 
 
+async def set_place(pool, phone: str, pin: str, point_id: str | None) -> None:
+    """Where an unregistered caller says they are. Only an unclaimed ticket changes: an agent already has the other one."""
+    seqs: list[int] = []
+    async with pool.acquire() as conn, conn.transaction():
+        tid = await conn.fetchval("""UPDATE triage_tickets SET pin = $2, collection_point_id = $3::uuid
+                                     WHERE phone = $1 AND farmer_id IS NULL AND status = 'OPEN' RETURNING id""",
+                                  phone, pin, point_id)
+        if tid:
+            seqs.append(await _ping(conn, tid))
+    await events.publish(seqs)
+
+
+# an unknown caller who chose a collection point belongs to that point's FPO; one who chose nothing, to every FPO
+def _mine(fpo_param: str) -> str:
+    return f"""(t.farmer_id IS NULL AND (t.collection_point_id IS NULL OR EXISTS (
+        SELECT 1 FROM collection_points c WHERE c.id = t.collection_point_id AND c.fpo_id = {fpo_param})))"""
+
+
 TICKET_SQL = """
-SELECT t.id::text, COALESCE(f.village, 'Unknown') AS village, COALESCE(split_part(f.name, ' ', 1), 'Caller') AS first_name,
+SELECT t.id::text, COALESCE(f.village, 'near ' || cp.name, 'Unknown') AS village, t.pin, COALESCE(split_part(f.name, ' ', 1), 'Caller') AS first_name,
        t.reason, t.status, t.created_at, EXTRACT(EPOCH FROM now() - t.created_at)::int AS waiting_s,
        t.agent_id::text AS agent_id, t.code_used, t.needs_review, t.review_note, (t.farmer_id IS NOT NULL) AS has_farmer,
        (t.code_expires_at IS NOT NULL AND t.code_expires_at <= now()) AS code_expired,
        p.id::text AS p_id, p.crop_code AS p_crop, p.qty_qtl AS p_qty, p.ask_price AS p_price, p.status AS p_status
 FROM triage_tickets t LEFT JOIN farmers f ON f.id = t.farmer_id
+LEFT JOIN collection_points cp ON cp.id = t.collection_point_id
 LEFT JOIN LATERAL (SELECT * FROM listings l WHERE l.proxy_ticket_id = t.id ORDER BY l.created_at DESC LIMIT 1) p ON true
 """
 
@@ -58,12 +77,12 @@ def shape(r, me: str) -> dict:
     return {"id": r["id"], "village": r["village"], "first_name": r["first_name"], "reason": r["reason"], "status": r["status"],
             "created_at": r["created_at"].isoformat(), "waiting_s": r["waiting_s"], "mine": r["agent_id"] == me,
             "claimed": r["agent_id"] is not None, "code_used": r["code_used"], "code_expired": r["code_expired"],
-            "needs_review": r["needs_review"], "review_note": r["review_note"], "can_list": r["has_farmer"], "proxy": proxy}
+            "pin": r["pin"], "needs_review": r["needs_review"], "review_note": r["review_note"], "can_list": r["has_farmer"], "proxy": proxy}
 
 
 async def tickets_for(conn, fpo, me: str) -> list[dict]:
     rows = await conn.fetch(TICKET_SQL + """ WHERE (t.status IN ('OPEN','ASSIGNED') OR (t.needs_review AND t.status = 'ASSIGNED'))
-                                              AND (f.fpo_id = $1 OR t.farmer_id IS NULL) ORDER BY t.created_at""", fpo)
+                                              AND (f.fpo_id = $1 OR """ + _mine("$1") + """) ORDER BY t.created_at""", fpo)
     return [shape(r, me) for r in rows]
 
 
@@ -75,6 +94,9 @@ async def _own(conn, tid: str, agent_id: str, fpo, lock: bool = True):
     except asyncpg.DataError:
         raise ApiError(404, "NOT_FOUND")
     if not t or (t["farmer_id"] is not None and t["f_fpo"] != fpo):
+        raise ApiError(404, "NOT_FOUND")
+    if t["farmer_id"] is None and t["collection_point_id"] is not None and fpo != await conn.fetchval(
+            "SELECT fpo_id FROM collection_points WHERE id = $1", t["collection_point_id"]):
         raise ApiError(404, "NOT_FOUND")
     if t["agent_id"] is None or str(t["agent_id"]) != agent_id:
         raise ApiError(409, "NOT_CLAIMED")
@@ -88,7 +110,7 @@ async def claim(pool, tid: str, agent_id: str, fpo) -> dict:
             r = await conn.fetchrow("""UPDATE triage_tickets t SET status = 'ASSIGNED', agent_id = $2::uuid,
                     claimed_at = COALESCE(t.claimed_at, now())
                 WHERE t.id = $1::uuid AND (t.status = 'OPEN' OR (t.status = 'ASSIGNED' AND t.agent_id = $2::uuid))
-                  AND (t.farmer_id IS NULL OR EXISTS (SELECT 1 FROM farmers f WHERE f.id = t.farmer_id AND f.fpo_id = $3))
+                  AND (""" + _mine("$3") + """ OR EXISTS (SELECT 1 FROM farmers f WHERE f.id = t.farmer_id AND f.fpo_id = $3))
                 RETURNING t.id""", tid, agent_id, fpo)
             if not r:
                 exists = await conn.fetchval("SELECT 1 FROM triage_tickets WHERE id = $1::uuid", tid)

@@ -13,7 +13,7 @@ from datetime import date
 
 from . import flows
 from .actions import Action, Event
-from .flows import GUARD_FACTOR, RESUMABLE, TERMINAL
+from .flows import GUARD_FACTOR, PIN_STATES, RESUMABLE, TERMINAL
 
 log = logging.getLogger("engine")
 MAX_RETRIES = 2
@@ -119,7 +119,10 @@ async def _start(deps, s: dict | None, ev: Event) -> tuple[Action, dict | None]:
     s = new_session(ev.phone, ev.provider or deps.provider, ev.call_id, now)
     if not f:
         s["kind"] = "UNKNOWN_CALLER"
-        return await _enter(deps, s, "NOT_REGISTERED"), s
+        if not await deps.pins_loaded():
+            return await _enter(deps, s, "NOT_REGISTERED"), s
+        await deps.open_ticket(s["phone"], None, "UNKNOWN_CALLER")    # first, so a dropped call still reaches a helper
+        return await _enter(deps, s, "LANG"), s
     s.update(farmer_id=f["id"], district_code=f["district_code"], lang=f["lang"] or "kn")
     s["data"]["consented"] = bool(f["consented"])
     if not f["lang"]:
@@ -134,6 +137,8 @@ async def _start(deps, s: dict | None, ev: Event) -> tuple[Action, dict | None]:
 async def _retry(deps, s: dict, invalid: bool) -> Action:
     s["retries"] += 1
     if s["retries"] > MAX_RETRIES:
+        if s["kind"] == "UNKNOWN_CALLER" and s["state"] in PIN_STATES:    # could not type it: the helper still calls
+            return await _enter(deps, s, "NOT_REGISTERED")
         if s["state"] == "STATUS":               # the farmer just listened and hung up on the menu: a normal end, not a failed call
             return await _enter(deps, s, "BYE")
         s["data"]["failed_input"] = True
@@ -186,8 +191,33 @@ async def _apply(deps, s: dict, digits: str) -> Action | None:
         if one not in ("1", "2", "3"):
             return None
         s["lang"] = {"1": "kn", "2": "hi", "3": "en"}[one]
+        if s["kind"] == "UNKNOWN_CALLER":
+            d["asked_pin"] = True
+            return await _enter(deps, s, "PIN")
         await deps.set_lang(s["farmer_id"], s["lang"])
         return await (_enter(deps, s, "CONSENT") if not d.get("consented") else _home(deps, s))
+
+    if st == "PIN":
+        if digits == "0":
+            d.pop("asked_pin", None)
+            return await _enter(deps, s, "NOT_REGISTERED", ["pin_skipped"])
+        points = await deps.points_near_pin(digits) if len(digits) == 6 and digits.isdigit() else None
+        if points is None:                   # not a PIN code we know
+            return None
+        await deps.set_ticket_place(s["phone"], digits, None)
+        if not points:
+            return await _enter(deps, s, "NOT_REGISTERED", ["point_none"])
+        d["pin"], d["points"] = digits, points
+        return await _enter(deps, s, "POINT_PICK")
+
+    if st == "POINT_PICK":
+        if one == "0":
+            return await _enter(deps, s, "NOT_REGISTERED")
+        points = d.get("points", [])
+        if not (one.isdigit() and 1 <= int(one) <= len(points)):
+            return None
+        await deps.set_ticket_place(s["phone"], d["pin"], points[int(one) - 1]["id"])
+        return await _enter(deps, s, "NOT_REGISTERED", ["point_chosen"])
 
     if st == "CONSENT":
         if one not in ("1", "2"):

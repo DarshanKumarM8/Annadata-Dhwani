@@ -37,6 +37,14 @@ printf 'VITE_API_BASE=http://localhost:8000\nVITE_WS_BASE=ws://localhost:8000\n'
 npm ci && npm run dev                # http://localhost:5173
 ```
 
+**PIN codes (optional).** A caller who is not registered can type their PIN code to pick a nearby collection point.
+It stays off until the PIN table is loaded from the [GeoNames](https://www.geonames.org/) India postal file
+(`https://download.geonames.org/export/zip/IN.zip`, 1.7 MB, CC BY 4.0):
+
+```bash
+.venv/bin/python backend/scripts/load_pincodes.py IN.zip
+```
+
 | Page | Who | Sign in |
 |---|---|---|
 | `/sim` | the farmer's phone (simulator) | none |

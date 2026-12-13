@@ -19,6 +19,7 @@ class FakeDeps:
         self.farmer = {"id": "f1", "lang": lang, "district_code": "KA-MANDYA", "consented": consented}
         self.registered, self.floor, self.live = registered, floor, set(live)
         self.committed, self.failures, self.consents, self.langs = [], 0, [], []
+        self.pins, self.places = {}, []
 
     def now(self): return self.t
     async def get_farmer(self, phone): return self.farmer if self.registered else None
@@ -31,6 +32,9 @@ class FakeDeps:
     async def get_floor(self, district, crop): return self.floor
     async def demand(self, district, crop=None): return []
     async def open_ticket(self, phone, fid, reason): return "07"
+    async def pins_loaded(self): return bool(self.pins)
+    async def points_near_pin(self, pin): return self.pins.get(pin)
+    async def set_ticket_place(self, phone, pin, point_id): self.places.append((pin, point_id))
     async def record_failure(self, phone):
         self.failures += 1
         return self.failures
@@ -100,6 +104,41 @@ async def test_unregistered_number_gets_helper_code():
     acts, s = await walk(FakeDeps(registered=False), [])
     a = acts[0]
     assert a.state == "NOT_REGISTERED" and a.hangup and a.clips[-2:] == ["d_0", "d_7"] and s["kind"] == "UNKNOWN_CALLER"
+
+
+PINS = {"571401": [{"id": "p1", "km": 4}, {"id": "p2", "km": 18}], "110001": []}
+
+
+def unknown(pins=PINS):
+    d = FakeDeps(registered=False)
+    d.pins = pins
+    return d
+
+
+async def test_unregistered_caller_types_pin_and_picks_a_point():
+    d = unknown()
+    acts, s = await walk(d, ["2", "571401", "2"])
+    assert [a.state for a in acts] == ["LANG", "PIN", "POINT_PICK", "NOT_REGISTERED"]
+    assert acts[1].max_digits == 6 and acts[1].finish_on_key == "#" and acts[1].lang == "hi"
+    assert acts[2].clips[:3] == ["point_intro", "point_away", "d_4"] and "point_km_2" in acts[2].clips
+    assert d.places == [("571401", None), ("571401", "p2")] and d.langs == []
+    end = acts[-1]
+    assert end.hangup and end.clips[:2] == ["point_chosen", "helper_will_call"] and end.clips[-2:] == ["d_0", "d_7"]
+
+
+async def test_pin_unknown_is_retried_then_a_helper_calls_anyway():
+    d = unknown()
+    acts, s = await walk(d, ["1", "999999", "12", None])
+    assert [a.state for a in acts] == ["LANG", "PIN", "PIN", "PIN", "NOT_REGISTERED"]
+    assert acts[2].clips[0] == "bad_input" and d.places == [] and d.failures == 0
+
+
+async def test_pin_with_no_point_nearby_and_pin_skipped():
+    d = unknown()
+    acts, _ = await walk(d, ["1", "110001"])
+    assert acts[-1].state == "NOT_REGISTERED" and acts[-1].clips[0] == "point_none" and d.places == [("110001", None)]
+    acts, _ = await walk(unknown(), ["1", "0"])
+    assert acts[-1].clips[:3] == ["pin_skipped", "not_registered", "helper_will_call"]
 
 
 async def test_help_key_from_crop():

@@ -8,6 +8,7 @@ import { useEvents } from "../../lib/ws";
 export interface Ticket {
   id: string;
   village: string;
+  pin?: string | null;
   first_name: string;
   reason: "IVR_FAIL_3" | "UNKNOWN_CALLER" | "HELP_KEY";
   status: "OPEN" | "ASSIGNED";
@@ -170,7 +171,7 @@ function Card({ t, onChanged }: { t: Ticket; onChanged: () => void }) {
     <li className="rounded-2xl bg-slate-800 p-4 shadow">
       <div className="flex items-start justify-between">
         <div>
-          <p className="font-semibold">{t.first_name} · {t.village}</p>
+          <p className="font-semibold">{t.first_name} · {t.village}{t.pin ? ` · PIN ${t.pin}` : ""}</p>
           <p className="text-xs text-slate-400">{REASON[t.reason] ?? t.reason} · waiting {waited(t.waiting_s)}</p>
         </div>
         {t.claimed && <span className={`rounded-full px-2 py-0.5 text-[11px] ${t.mine ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-600/40 text-slate-300"}`}>{t.mine ? "Yours" : "Taken"}</span>}

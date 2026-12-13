@@ -9,6 +9,7 @@ from .actions import Action
 from .audio_shim import digit_clips
 
 TERMINAL = {"DONE", "DONE_OFFER", "DONE_PROXY", "DONE_LOAN", "HELP", "BYE", "NOT_REGISTERED"}
+PIN_STATES = {"LANG", "PIN", "POINT_PICK"}     # an unregistered caller finding the nearest collection point
 RESUMABLE = {"QTY", "QTY_CONFIRM", "PRICE", "GUARD", "FINAL"}
 GUARD_FACTOR = 0.97   # below afpp * 0.97 the guardrail fires
 
@@ -35,6 +36,8 @@ SPEC: dict[str, tuple[int, str, int]] = {
     "OFFER": (1, "", 8),
     "OFFER_CONFIRM": (1, "", 8),
     "PROXY_READBACK": (1, "", 10),
+    "PIN": (6, "#", 12),
+    "POINT_PICK": (1, "", 10),
 }
 
 
@@ -105,6 +108,12 @@ def clips_for(state: str, s: dict) -> list[str]:
     floor = d.get("floor")
     if state == "LANG":
         return ["welcome", "kn:lang_option", "hi:lang_option", "en:lang_option"]
+    if state == "PIN":
+        return ["not_registered", "ask_pin"]
+    if state == "POINT_PICK":
+        rows = [c for i, p in enumerate(d["points"], start=1)
+                for c in ["point_away", *_num(p["km"]), f"point_km_{i}"]]
+        return ["point_intro", *rows, "point_none_of_these"]
     if state == "CONSENT":
         return ["consent"]
     if state == "MAIN":
@@ -160,7 +169,7 @@ def clips_for(state: str, s: dict) -> list[str]:
     if state == "DONE":
         return ["listed_ok", "your_number_is", *digit_clips(d["code"]), "will_call"]
     if state in ("HELP", "NOT_REGISTERED"):
-        head = ["not_registered"] if state == "NOT_REGISTERED" else []
+        head = ["not_registered"] if state == "NOT_REGISTERED" and not d.get("asked_pin") else []
         return head + ["helper_will_call", "helper_code_is", *[f"d_{c}" for c in d["verbal_code"]]]
     if state == "OFFER":
         o = d["offer"]

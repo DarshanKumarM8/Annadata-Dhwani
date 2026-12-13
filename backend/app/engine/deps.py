@@ -10,6 +10,7 @@ from ..services import clustering, helper, requirements
 
 log = logging.getLogger("deps")
 CONSENT_VERSION = "v1"
+POINT_RADIUS_KM = 100  # further than this is not somewhere a farmer takes grain
 MENU_MAX = 10          # crops offered on the keypad: 3 per page, up to 4 pages
 
 try:  # P4's module; absent until A3 merges
@@ -137,6 +138,23 @@ class PgDeps:
     async def open_ticket(self, phone: str, farmer_id, reason: str) -> str:
         """Open (or reuse) the helper ticket; returns the 2-digit code the IVR speaks. D3 adds expiry/use rules."""
         return await helper.open_ticket(self.pool, phone, farmer_id, reason, f"{random.randint(10, 99)}")
+
+    async def pins_loaded(self) -> bool:
+        return bool(await self.pool.fetchval("SELECT EXISTS (SELECT 1 FROM pincodes)"))
+
+    async def points_near_pin(self, pin: str) -> list[dict] | None:
+        """Up to three collection points within POINT_RADIUS_KM of the PIN code, nearest first. None: unknown PIN."""
+        at = await self.pool.fetchrow("SELECT lat, lon FROM pincodes WHERE pin = $1", pin)
+        if not at:
+            return None
+        rows = await self.pool.fetch("""
+            SELECT id::text, ST_Distance(geog, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) AS m FROM collection_points
+            WHERE ST_DWithin(geog, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3) ORDER BY m, id LIMIT 3""",
+                                     at["lon"], at["lat"], POINT_RADIUS_KM * 1000)
+        return [{"id": r["id"], "km": max(1, round(r["m"] / 1000))} for r in rows]
+
+    async def set_ticket_place(self, phone: str, pin: str, point_id: str | None) -> None:
+        await helper.set_place(self.pool, phone, pin, point_id)
 
     async def get_proxy(self, listing_id: str) -> dict | None:
         return await helper.proxy_for_call(self.pool, listing_id)

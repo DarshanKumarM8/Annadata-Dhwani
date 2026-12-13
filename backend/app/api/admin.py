@@ -301,6 +301,62 @@ async def agent_activate(aid: str, who: dict = admin):
     return await _agent_active(aid, who, True)
 
 
+# ---------------------------------------------------------------- FPO managers
+
+def _password() -> str:
+    return secrets.token_urlsafe(9)
+
+
+@router.get("/fpo-managers")
+async def fpo_managers(_: dict = admin):
+    rows = await db.pool.fetch("""SELECT m.id, m.name, m.email, m.active, m.fpo_id, f.name AS fpo_name FROM fpo_managers m
+                                  JOIN fpos f ON f.id = m.fpo_id ORDER BY f.name, m.name""")
+    return {"managers": [_j(r) for r in rows]}
+
+
+@router.post("/fpo-managers")
+async def fpo_manager_create(body: dict, who: dict = admin):
+    """Creates the FPO's manager with a temporary password, shown once (the database keeps only its hash)."""
+    email = str(body.get("email", "")).strip().lower()
+    name = " ".join(str(body.get("name", "")).split())
+    if "@" not in email or len(name) < 2:
+        raise ApiError(422, "INVALID", message="Enter the manager's name and email.")
+    password = _password()
+    try:
+        async with db.pool.acquire() as conn, conn.transaction():
+            row = await _one(conn, """INSERT INTO fpo_managers (fpo_id, name, email, password_hash) VALUES ($1::uuid, $2, $3, $4)
+                                      RETURNING id, fpo_id, name, email, active""", str(body.get("fpo_id", "")), name, email,
+                             await _hash(password))
+            await audit.log(conn, who, "fpo_manager.create", "fpo_manager", row["id"], None, row)
+    except asyncpg.UniqueViolationError:
+        raise ApiError(409, "EMAIL_TAKEN", message="A manager with this email already exists.")
+    except (asyncpg.ForeignKeyViolationError, asyncpg.DataError):
+        raise ApiError(422, "INVALID", message="Unknown FPO.")
+    return {**row, "temporary_password": password}
+
+
+@router.post("/fpo-managers/{mid}/{action}")
+async def fpo_manager_action(mid: str, action: str, who: dict = admin):
+    if action not in ("reset-password", "activate", "deactivate"):
+        raise ApiError(404, "NOT_FOUND")
+    password = _password() if action == "reset-password" else None
+    try:
+        async with db.pool.acquire() as conn, conn.transaction():
+            if password:
+                row = await _one(conn, "UPDATE fpo_managers SET password_hash = $2 WHERE id = $1::uuid RETURNING email",
+                                 mid, await _hash(password))
+            else:
+                row = await _one(conn, "UPDATE fpo_managers SET active = $2 WHERE id = $1::uuid RETURNING email",
+                                 mid, action == "activate")
+            await audit.log(conn, who, f"fpo_manager.{action}", "fpo_manager", mid)
+    except asyncpg.DataError:
+        raise ApiError(404, "NOT_FOUND")
+    if password:
+        await cache.redis.delete(f"rl:login:fpo:{row['email']}")
+        return {"temporary_password": password}
+    return {"active": action == "activate"}
+
+
 # ---------------------------------------------------------------- crops, rules, calendar
 
 @router.get("/crops")

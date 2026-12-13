@@ -6,6 +6,7 @@ import Buyer from "./routes/Buyer"; // Nahyan
 import Sim from "./routes/Sim"; // Hitesh
 import Agent from "./routes/Agent"; // Anirudh
 import Ops from "./routes/Ops"; // Anirudh
+import Fpo from "./routes/Fpo";
 import Admin from "./routes/Admin";
 import Register from "./routes/Register";
 import Legal from "./routes/Legal";
@@ -15,6 +16,7 @@ const links = [
   ["/buyer", "Buyer"],
   ["/sim", "Phone simulator"],
   ["/agent", "FPO agent"],
+  ["/fpo", "FPO manager"],
   ["/ops", "Ops"],
   ["/admin", "Admin"],
   ["/login", "Login"],
@@ -46,6 +48,7 @@ export default function App() {
           <Route path="/sim" element={<Sim />} />
           <Route path="/agent" element={<Agent />} />
           <Route path="/ops" element={<Ops />} />
+          <Route path="/fpo" element={<Fpo />} />
           <Route path="/warehouse" element={<Partner role="warehouse" />} />
           <Route path="/lender" element={<Partner role="lender" />} />
           <Route path="/admin" element={<Admin />} />

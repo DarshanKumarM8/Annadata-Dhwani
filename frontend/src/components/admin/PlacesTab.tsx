@@ -142,11 +142,57 @@ function AgentsSection() {
   );
 }
 
+function ManagersSection() {
+  const { data, reload } = useLoad<{ managers: any[] }>("/api/admin/fpo-managers");
+  const fpos = useLoad<any>("/api/admin/fpos");
+  const [nm, setNm] = useState({ name: "", email: "", fpo_id: "" });
+  const [pw, setPw] = useState<{ who: string; password: string } | null>(null);
+  const { msg, run } = useAct(reload);
+  return (
+    <div className="mt-8">
+      <h2 className="mb-2 text-lg font-semibold">FPO managers</h2>
+      <p className="mb-2 text-xs text-stone-500">A manager signs in at /fpo and sees only their own FPO.</p>
+      <Msg m={msg} />
+      {pw && (
+        <p role="alert" className="mb-2 rounded border-2 border-amber-400 bg-amber-50 p-3 text-sm">
+          Temporary password for <b>{pw.who}</b>: <b className="font-mono text-lg">{pw.password}</b>. It is shown only now.
+          <button className={`${btn2} ml-3`} onClick={() => setPw(null)}>Done</button>
+        </p>
+      )}
+      <Table head={["Name", "Email", "FPO", "Status", ""]}>
+        {data?.managers.map((m) => (
+          <tr key={m.id}>
+            <td className="px-2 py-2 font-medium">{m.name}</td><td className="px-2">{m.email}</td><td className="px-2">{m.fpo_name}</td>
+            <td className="px-2"><Pill text={m.active ? "active" : "deactivated"} tone={m.active ? "ok" : "bad"} /></td>
+            <td className="space-x-1 px-2 text-right">
+              <button className={btn2} onClick={async () => { const r = await run(() => api.post(`/api/admin/fpo-managers/${m.id}/reset-password`, {}), "Password reset."); if (r) setPw({ who: m.name, password: r.temporary_password }); }}>Reset password</button>
+              <button className={m.active ? btnRed : btn2} onClick={() => run(() => api.post(`/api/admin/fpo-managers/${m.id}/${m.active ? "deactivate" : "activate"}`, {}))}>{m.active ? "Deactivate" : "Activate"}</button>
+            </td>
+          </tr>
+        ))}
+      </Table>
+      <div className="mt-3 flex flex-wrap items-end gap-2 rounded border bg-white p-3">
+        <input className={input} placeholder="Manager name" aria-label="Manager name" value={nm.name} onChange={(e) => setNm({ ...nm, name: e.target.value })} />
+        <input className={input} placeholder="Email" aria-label="Manager email" value={nm.email} onChange={(e) => setNm({ ...nm, email: e.target.value })} />
+        <select className={input} aria-label="Manager FPO" value={nm.fpo_id} onChange={(e) => setNm({ ...nm, fpo_id: e.target.value })}>
+          <option value="">FPO…</option>
+          {fpos.data?.fpos.map((f: any) => <option key={f.id} value={f.id}>{f.name}</option>)}
+        </select>
+        <button className={btn} disabled={!nm.name || !nm.email || !nm.fpo_id}
+          onClick={async () => { const r = await run(() => api.post("/api/admin/fpo-managers", nm), "Manager created."); if (r) { setPw({ who: r.name, password: r.temporary_password }); setNm({ name: "", email: "", fpo_id: "" }); } }}>
+          Create manager
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function PlacesTab() {
   return (
     <section>
       <FposSection />
       <AgentsSection />
+      <ManagersSection />
     </section>
   );
 }

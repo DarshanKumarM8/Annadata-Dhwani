@@ -11,6 +11,7 @@ demo or simulator mode only).
 
 | Endpoint | Who | What |
 |---|---|---|
+| `POST /api/auth/fpo/login` | public | login |
 | `POST /api/auth/buyer/login` | public | buyer login |
 | `POST /api/auth/admin/login` | public | admin login |
 | `POST /api/auth/partner/login` | public | Warehouse operators and bank officers (D5.4). Their accounts are created in the admin console. |
@@ -44,6 +45,9 @@ demo or simulator mode only).
 | `POST /api/admin/agents/{aid}/reset-pin` | admin | agent reset pin |
 | `POST /api/admin/agents/{aid}/deactivate` | admin | agent deactivate |
 | `POST /api/admin/agents/{aid}/activate` | admin | agent activate |
+| `GET /api/admin/fpo-managers` | admin | fpo managers |
+| `POST /api/admin/fpo-managers` | admin | Creates the FPO's manager with a temporary password, shown once (the database keeps only its hash). |
+| `POST /api/admin/fpo-managers/{mid}/{action}` | admin | fpo manager action |
 | `GET /api/admin/crops` | admin | crops |
 | `PUT /api/admin/crops/{code}` | admin | crop update |
 | `GET /api/admin/deduction-rules` | admin | deduction rules |
@@ -56,6 +60,7 @@ demo or simulator mode only).
 | `GET /api/admin/deals` | admin | deals |
 | `GET /api/admin/deals.csv` | admin | deals csv |
 | `GET /api/admin/system` | admin | system |
+| `POST /api/admin/real-calls` | admin | Turn real (paid) phone calls on or off. Off: calls are not placed and cost nothing; the simulator still works. |
 | `GET /api/admin/audit` | admin | audit list |
 | `GET /api/admin/partners` | admin | partners |
 | `POST /api/admin/partners/{table}` | admin | add partner |
@@ -73,6 +78,7 @@ demo or simulator mode only).
 
 | Endpoint | Who | What |
 |---|---|---|
+| `GET /api/agent/requirements` | agent | What buyers want in this agent's district, with each buyer's record, so the FPO can tell members what to bring. |
 | `GET /api/agent/tasks` | agent | tasks |
 | `POST /api/agent/clusters/{cid}/verification` | agent | verification |
 | `GET /api/agent/crops` | agent | Crops an agent can list for a farmer, with the limits the phone enforces. |
@@ -147,6 +153,27 @@ demo or simulator mode only).
 
 | Endpoint | Who | What |
 |---|---|---|
+| `GET /api/requirements/options` | buyer, agent | What the form offers: crops with their price limits, and districts. |
+| `GET /api/requirements` | buyer | Open requirements. A buyer sees which are their own but not who posted the others; an admin sees everyone. |
+| `POST /api/requirements` | buyer | post requirement |
+| `GET /api/requirements/mine` | buyer | my requirements |
+| `POST /api/requirements/{rid}/cancel` | buyer | cancel requirement |
+| `GET /api/fpo/me` | fpo_manager | me |
+| `PUT /api/fpo/me` | fpo_manager | Where buyers pay this FPO (shown to the buyer on the deal note). |
+| `GET /api/fpo/members` | fpo_manager | members |
+| `POST /api/fpo/members/import` | fpo_manager | CSV with the roster columns (fpo_name is filled in). apply=false previews and writes nothing. |
+| `PUT /api/fpo/members/{fid}` | fpo_manager | Correct a member's village or move them to another of this FPO's collection points. |
+| `GET /api/fpo/places` | fpo_manager | places |
+| `POST /api/fpo/points` | fpo_manager | point create |
+| `PUT /api/fpo/points/{pid}` | fpo_manager | point update |
+| `POST /api/fpo/agents` | fpo_manager | agent create |
+| `POST /api/fpo/agents/{aid}/{action}` | fpo_manager | agent action |
+| `GET /api/fpo/stock` | fpo_manager | Where the members' produce is now: listed and pooling, in auction, sold and waiting for pickup, or in storage. |
+| `GET /api/fpo/demand` | fpo_manager | demand |
+| `GET /api/fpo/reports` | fpo_manager | By month of pickup. mandi_value uses the fair price quoted when each lot was listed; only lots with one are compared. |
+| `GET /api/fpo/settlements` | fpo_manager | Each deal with each farmer's share by weighed quantity. Shares can be paid once the lots are weighed (PICKED_UP). |
+| `POST /api/fpo/settlements/{deal_id}/lots/{listing_id}/paid` | fpo_manager | mark paid |
+| `GET /api/fpo/settlements/{deal_id}/export.csv` | fpo_manager | The list for the bank: name, village, phone, weight, amount, and whether already paid. |
 | `GET /audio/mix/{name}` | public | Mixed prompt WAVs. Falls back to the sample beep while services/audio.py (H4) is not merged. |
 | `GET /demo/sample.jpg` | public | A real grain-sample photo for the demo board's "Agent verifies sample" button (there is no camera on that page). |
 | `GET /demo` | public | One-page live board for judges: clusters, bids, deals and the event feed. Stopgap until the real UIs merge. |

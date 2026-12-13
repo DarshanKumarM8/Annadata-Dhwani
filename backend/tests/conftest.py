@@ -16,3 +16,16 @@ def _standard_rules():
     object.__setattr__(settings, "verify_radius_m", 500)          # the real rule, even if .env has a rehearsal radius
     yield
     object.__setattr__(settings, "verify_radius_m", saved[0])
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _fresh_login_counters():
+    """The security test makes 30 wrong logins on purpose; without this, a run within 15 minutes of it cannot sign in."""
+    try:
+        import redis
+        r = redis.Redis.from_url(settings.redis_url, socket_connect_timeout=2)
+        for k in r.scan_iter("rl:*"):
+            r.delete(k)
+        r.close()
+    except Exception:
+        pass                                             # no Valkey: the database tests are skipped anyway

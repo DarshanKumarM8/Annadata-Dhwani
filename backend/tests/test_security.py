@@ -12,13 +12,13 @@ from app.services import limits, obs
 from test_d5 import hdr
 from test_reliability import STACK_UP
 
-ROLES = ("buyer", "agent", "admin", "warehouse", "lender")
+ROLES = ("buyer", "agent", "admin", "warehouse", "lender", "fpo_manager")
 # no token needed. Everything else MUST require a role: adding an endpoint without one fails this file.
 PUBLIC = {"/health", "/demo", "/demo/sample.jpg", "/audio/mix/{name}", "/media/v/{name}", "/api/auth/buyer/login", "/api/auth/admin/login",
-          "/api/auth/partner/login", "/api/auth/buyer/register", "/api/auth/agent/login", "/api/agent/login"}
+          "/api/auth/partner/login", "/api/auth/buyer/register", "/api/auth/fpo/login", "/api/auth/agent/login", "/api/agent/login"}
 # prefix -> roles that may call it (admin also passes wherever a buyer may)
 RULES = [("/api/admin", {"admin"}), ("/api/ops", {"admin"}), ("/api/agent", {"agent"}), ("/api/warehouse", {"warehouse"}),
-         ("/api/lender", {"lender"}), ("/api/advice", {"agent", "buyer", "admin"}),
+         ("/api/lender", {"lender"}), ("/api/fpo", {"fpo_manager"}), ("/api/advice", {"agent", "buyer", "admin"}),
          ("/api/requirements/options", {"buyer", "agent", "admin"}), ("/api/requirements", {"buyer", "admin"}), ("/api/clusters", {"buyer", "admin"}),
          ("/api/bids", {"buyer", "admin"}), ("/api/deals", {"buyer", "admin"})]
 

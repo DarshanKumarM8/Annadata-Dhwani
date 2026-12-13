@@ -354,6 +354,29 @@ async def scenario(browser) -> None:
 
     await step("ops page shows call state live", ops_live, admin)
 
+    _, boss = await new_page(viewport={"width": 1300, "height": 900})
+
+    async def fpo_manager():
+        await admin.goto(WEB + "/admin")
+        await admin.get_by_role("button", name="FPOs and agents").first.click()
+        await admin.get_by_label("Manager name").fill("Meera")
+        await admin.get_by_label("Manager email").fill("meera@e2e.test")
+        await admin.get_by_label("Manager FPO").select_option(index=1)
+        await admin.get_by_role("button", name="Create manager").click()
+        shown = admin.get_by_role("alert").filter(has_text="Temporary password")
+        password = await shown.locator("b").nth(1).inner_text()
+        await boss.goto(WEB + "/fpo")
+        await boss.get_by_label("Email").fill("meera@e2e.test")
+        await boss.get_by_label("Password").fill(password)
+        await boss.get_by_role("button", name="Sign in").click()
+        for tab, sees in (("Stock", "Collection point"), ("Members", "Ramesh"), ("Points and agents", "Field agents"),
+                          ("Settlement", "Where buyers pay your FPO"), ("Buyer demand", "No buyer has posted"), ("Reports", "No completed pickups")):
+            await boss.get_by_role("button", name=tab, exact=True).click()
+            await expect(boss.get_by_text(sees).first).to_be_visible()
+        return "admin created a manager; the manager signed in and opened all six tabs"
+
+    await step("FPO manager screen", fpo_manager, boss)
+
     async def no_errors():
         assert not errors, "; ".join(errors[:3])
 

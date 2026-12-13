@@ -6,6 +6,7 @@ import asyncpg
 import pytest
 
 from app import db
+from app import migrate
 from app.config import settings
 from test_d5 import clean5, hdr, login, teardown5  # noqa: F401  (clean5 is a fixture)
 from test_deals import TEST_BUYERS, Trade, _buyers
@@ -16,6 +17,7 @@ db_only = pytest.mark.skipif(not STACK_UP, reason="docker compose stack (Postgre
 
 
 async def _clear():
+    await migrate.apply_url(settings.database_url)          # a fresh database may not have the new tables yet
     c = await asyncpg.connect(settings.database_url)
     await c.execute("UPDATE bids SET requirement_id = NULL WHERE requirement_id IS NOT NULL")
     await c.execute("DELETE FROM buyer_requirements")

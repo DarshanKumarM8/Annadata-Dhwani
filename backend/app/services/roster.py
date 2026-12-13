@@ -52,7 +52,7 @@ async def _nearest_point(conn, fpo_id, lon: float, lat: float):
                            fpo_id, lon, lat)
 
 
-async def _row(conn, row: dict, seen: set, fpos: dict, apply_changes: bool) -> dict:
+async def _row(conn, row: dict, seen: set, fpos: dict, apply_changes: bool, only_fpo: str | None = None) -> dict:
     """Validate and (inside the caller's transaction) write one row. Returns {line, ok, action|errors, ...}."""
     errors = []
     phone = normalise_phone(row.get("phone", ""))
@@ -93,7 +93,7 @@ async def _row(conn, row: dict, seen: set, fpos: dict, apply_changes: bool) -> d
         return {"line": row["line"], "ok": False, "errors": errors}
     seen.add(phone)
 
-    old = await conn.fetchrow("""SELECT id, name, collection_point_id, location_source, status, farmer_id_no FROM farmers WHERE phone = $1""", phone)
+    old = await conn.fetchrow("""SELECT id, name, fpo_id, collection_point_id, location_source, status, farmer_id_no FROM farmers WHERE phone = $1""", phone)
     if id_no:
         other = await conn.fetchval("SELECT 1 FROM farmers WHERE farmer_id_no = $1 AND phone <> $2", id_no, phone)
         if other:
@@ -107,6 +107,8 @@ async def _row(conn, row: dict, seen: set, fpos: dict, apply_changes: bool) -> d
 
     if old["status"] == "BLOCKED" and old["name"] == "Deleted farmer":
         return {"line": row["line"], "ok": False, "errors": ["this number was deleted on the farmer's request; ask the farmer to register again by phone"]}
+    if only_fpo and str(old["fpo_id"]) != only_fpo:           # an FPO manager cannot take over another FPO's member
+        return {"line": row["line"], "ok": False, "errors": ["this number is registered with another FPO; ask the platform admin"]}
     reset = old["name"].strip().lower() != name.lower()
     if str(old["collection_point_id"]) != str(cp["id"]) and await conn.fetchval(
             "SELECT 1 FROM listings WHERE farmer_id = $1 AND status IN ('PENDING_CONFIRM','ACTIVE','ACCEPTED')", old["id"]):
@@ -126,19 +128,20 @@ async def _row(conn, row: dict, seen: set, fpos: dict, apply_changes: bool) -> d
             "reset_consent": reset}
 
 
-async def import_csv(pool, who: dict, text: str, apply_changes: bool) -> dict:
+async def import_csv(pool, who: dict, text: str, apply_changes: bool, only_fpo: str | None = None) -> dict:
     rows = parse_csv(text)
     out, seen = [], set()
     async with pool.acquire() as conn:
         tr = conn.transaction()
         await tr.start()
         try:
-            fpos = {r["name"].strip().lower(): r for r in await conn.fetch("SELECT id, name FROM fpos")}
+            fpos = {r["name"].strip().lower(): r for r in await conn.fetch(
+                "SELECT id, name FROM fpos WHERE ($1::uuid IS NULL OR id = $1::uuid)", only_fpo)}
             for row in rows:
                 sp = conn.transaction()                       # one bad row must not undo the good ones
                 await sp.start()
                 try:
-                    res = await _row(conn, row, seen, fpos, apply_changes)
+                    res = await _row(conn, row, seen, fpos, apply_changes, only_fpo)
                 except Exception as e:                        # unexpected: report the row, keep going
                     await sp.rollback()
                     out.append({"line": row["line"], "ok": False, "errors": [f"could not be saved ({type(e).__name__})"]})

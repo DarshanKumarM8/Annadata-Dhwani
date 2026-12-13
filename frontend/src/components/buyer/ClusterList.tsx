@@ -10,6 +10,8 @@ interface ClusterListProps {
     onToggleStatus: (status: ClusterStatus) => void;
     selectedCrop: string;
     onCropChange: (crop: string) => void;
+    allClusters?: Cluster[];                      // for the crop list, so filtering by place does not hide crops from it
+    note?: (c: Cluster) => string | null;         // e.g. distance from the buyer's warehouse
 }
 
 const ALL_STATUSES: ClusterStatus[] = [
@@ -53,6 +55,8 @@ export const ClusterList: React.FC<ClusterListProps> = ({
     onToggleStatus,
     selectedCrop,
     onCropChange,
+    allClusters,
+    note,
 }) => {
     const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
@@ -61,10 +65,11 @@ export const ClusterList: React.FC<ClusterListProps> = ({
         return () => clearInterval(timer);
     }, []);
 
+    const everything = allClusters ?? clusters;
     const uniqueCrops = Array.from(
-        new Set(clusters.map((c) => c.crop_code))
+        new Set(everything.map((c) => c.crop_code))
     ).map((code) => {
-        const match = clusters.find((c) => c.crop_code === code);
+        const match = everything.find((c) => c.crop_code === code);
         return { code, name: match?.crop_name || code };
     });
 
@@ -163,6 +168,7 @@ export const ClusterList: React.FC<ClusterListProps> = ({
                                         <p className="text-xs text-slate-600 mt-0.5">
                                             {c.collection_point.name} · {c.district}
                                         </p>
+                                        {note?.(c) && <p className="text-xs text-amber-800">{note(c)}</p>}
                                     </div>
 
                                     <span

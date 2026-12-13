@@ -377,6 +377,31 @@ async def scenario(browser) -> None:
 
     await step("FPO manager screen", fpo_manager, boss)
 
+    async def buyer_map():
+        await buyer.goto(WEB + "/buyer")
+        await buyer.get_by_role("button", name="Set my warehouse").click()
+        await buyer.locator(".leaflet-container").click(position={"x": 120, "y": 180})
+        await expect(buyer.get_by_text(re.compile("km away")).first).to_be_visible()
+        await buyer.get_by_role("button", name=re.compile("Watching")).click()
+        await buyer.get_by_label("Crop to watch").select_option("maize")
+        await buyer.get_by_role("button", name="Watch", exact=True).click()
+        await expect(buyer.get_by_role("button", name=re.compile(r"Watching \(1\)"))).to_be_visible()
+        await buyer.screenshot(path=str(Path(tempfile.gettempdir()) / "e2e-buyer-map.png"))
+        for _ in range(3):
+            await buyer.get_by_role("button", name="Zoom out").click()
+            await buyer.wait_for_timeout(600)
+        await expect(buyer.locator(".leaflet-tooltip").filter(has_text="Mandya").first).to_be_visible()
+        for _ in range(2):
+            await buyer.get_by_role("button", name="Zoom out").click()
+            await buyer.wait_for_timeout(600)
+        await expect(buyer.locator(".leaflet-tooltip").filter(has_text="Karnataka").first).to_be_visible()
+        await buyer.screenshot(path=str(Path(tempfile.gettempdir()) / "e2e-buyer-states.png"))
+        await buyer.get_by_label("Search district or yard").fill("nowhere")
+        await expect(buyer.get_by_text("No clusters match").first).to_be_visible()
+        return "warehouse distance, a watch, district and state totals, and the place filter"
+
+    await step("buyer map", buyer_map, buyer)
+
     async def no_errors():
         assert not errors, "; ".join(errors[:3])
 

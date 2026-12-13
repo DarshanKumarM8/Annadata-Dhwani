@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from . import cache, db, migrate
 from .config import ROOT, production_problems, settings
 from .engine.deps import PgDeps
-from .api import admin, advice, agent, agent_ui, auth, buyer, clusters, fpo, ops, partner, requirements, ws
+from .api import admin, advice, agent, agent_ui, auth, buyer, clusters, fpo, ops, partner, requirements, watches, ws
 from .engine import guard
 from .services import bidding, errlog, jobs, obs, scheduler, sweeper
 from .telephony import exotel, sim
@@ -87,6 +87,7 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins(), all
 app.add_middleware(obs.Observe)
 app.include_router(requirements.router)
 app.include_router(fpo.router)
+app.include_router(watches.router)
 app.include_router(sim.router)
 app.include_router(exotel.router)
 app.include_router(ops.router)

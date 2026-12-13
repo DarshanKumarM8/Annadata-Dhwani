@@ -7,7 +7,7 @@ import json
 from .. import cache, db
 
 CLUSTER_SQL = """
-SELECT c.id::text AS id, c.code, c.crop_code, cr.name_en AS crop_name, d.name AS district,
+SELECT c.id::text AS id, c.code, c.crop_code, cr.name_en AS crop_name, d.name AS district, d.code AS district_code, d.state,
        cp.name AS cp_name, ST_Y(cp.geog::geometry) AS lat, ST_X(cp.geog::geometry) AS lon,
        c.status, c.total_qtl, c.listing_count, c.min_ask, c.wavg_ask, c.grade, c.bidding_ends_at,
        c.version, c.urgency, c.urgency_level, c.best_bid_id, b.price_per_qtl AS best_price, b.buyer_id AS best_buyer,
@@ -34,7 +34,7 @@ def shape(r, buyer_id=None) -> dict:
         else:                       # event payload: the WebSocket hub turns buyer_id into a per-viewer "mine"
             best["buyer_id"] = str(r["best_buyer"])
     return {"id": r["id"], "code": r["code"], "crop_code": r["crop_code"], "crop_name": r["crop_name"],
-            "district": r["district"],
+            "district": r["district"], "district_code": r["district_code"], "state": r["state"],
             "collection_point": {"name": r["cp_name"], "lat": r["lat"], "lon": r["lon"]},
             "status": r["status"], "total_qtl": _f(r["total_qtl"]), "listing_count": r["listing_count"],
             "min_ask": _f(r["min_ask"]), "wavg_ask": _f(r["wavg_ask"]), "grade": r["grade"],

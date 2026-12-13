@@ -174,6 +174,9 @@ demo or simulator mode only).
 | `GET /api/fpo/settlements` | fpo_manager | Each deal with each farmer's share by weighed quantity. Shares can be paid once the lots are weighed (PICKED_UP). |
 | `POST /api/fpo/settlements/{deal_id}/lots/{listing_id}/paid` | fpo_manager | mark paid |
 | `GET /api/fpo/settlements/{deal_id}/export.csv` | fpo_manager | The list for the bank: name, village, phone, weight, amount, and whether already paid. |
+| `GET /api/watches` | buyer | watches |
+| `POST /api/watches` | buyer | watch |
+| `POST /api/watches/{wid}/remove` | buyer | unwatch |
 | `GET /audio/mix/{name}` | public | Mixed prompt WAVs. Falls back to the sample beep while services/audio.py (H4) is not merged. |
 | `GET /demo/sample.jpg` | public | A real grain-sample photo for the demo board's "Agent verifies sample" button (there is no camera on that page). |
 | `GET /demo` | public | One-page live board for judges: clusters, bids, deals and the event feed. Stopgap until the real UIs merge. |

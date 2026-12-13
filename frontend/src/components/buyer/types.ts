@@ -31,6 +31,8 @@ export interface Cluster {
     crop_code: string;
     crop_name: string;
     district: string;
+    district_code?: string;
+    state?: string;
     collection_point: CollectionPoint;
     status: ClusterStatus;
     total_qtl: number;

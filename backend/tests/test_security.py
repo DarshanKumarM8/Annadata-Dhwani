@@ -18,7 +18,7 @@ PUBLIC = {"/health", "/demo", "/demo/sample.jpg", "/audio/mix/{name}", "/media/v
           "/api/auth/partner/login", "/api/auth/buyer/register", "/api/auth/fpo/login", "/api/auth/agent/login", "/api/agent/login"}
 # prefix -> roles that may call it (admin also passes wherever a buyer may)
 RULES = [("/api/admin", {"admin"}), ("/api/ops", {"admin"}), ("/api/agent", {"agent"}), ("/api/warehouse", {"warehouse"}),
-         ("/api/lender", {"lender"}), ("/api/fpo", {"fpo_manager"}), ("/api/advice", {"agent", "buyer", "admin"}),
+         ("/api/lender", {"lender"}), ("/api/fpo", {"fpo_manager"}), ("/api/watches", {"buyer", "admin"}), ("/api/advice", {"agent", "buyer", "admin"}),
          ("/api/requirements/options", {"buyer", "agent", "admin"}), ("/api/requirements", {"buyer", "admin"}), ("/api/clusters", {"buyer", "admin"}),
          ("/api/bids", {"buyer", "admin"}), ("/api/deals", {"buyer", "admin"})]
 

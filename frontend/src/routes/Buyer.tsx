@@ -5,6 +5,8 @@ import { useEvents, type WsEvent } from "../lib/ws";
 import { ClusterList } from "../components/buyer/ClusterList";
 import { ClusterDetail } from "../components/buyer/ClusterDetail";
 import { ClusterMap } from "../components/buyer/ClusterMap";
+import { FilterBar, Watches } from "../components/buyer/MapPanels";
+import { applyFilters, km, NO_FILTERS, type Filters, type Warehouse } from "../components/buyer/mapTools";
 import { MyBidsTab, MyDealsTab } from "../components/buyer/MyBidsDealsTabs";
 import { RequirementsTab } from "../components/buyer/RequirementsTab";
 import {
@@ -50,6 +52,24 @@ export const Buyer: React.FC = () => {
     useState<ClusterStatus[]>(DEFAULT_STATUSES);
   const [selectedCrop, setSelectedCrop] = useState<string>("");
   const [tab, setTab] = useState<"market" | "needs" | "bids" | "deals">("market");
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [placing, setPlacing] = useState(false);
+  // the buyer's own warehouse stays in this browser; it is never sent to the server
+  const [warehouse, setWarehouseState] = useState<Warehouse | null>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("warehouse") ?? "null");
+    } catch {
+      return null;
+    }
+  });
+  const setWarehouse = (w: Warehouse | null) => {
+    setWarehouseState(w);
+    if (w) localStorage.setItem("warehouse", JSON.stringify(w));
+    else {
+      localStorage.removeItem("warehouse");
+      setFilters((f) => ({ ...f, maxKm: "" }));
+    }
+  };
   const [dealsKey, setDealsKey] = useState(0); // bumps when a deal changes so the My deals tab reloads
 
   const fetchClusters = useCallback(async () => {
@@ -305,7 +325,15 @@ export const Buyer: React.FC = () => {
     });
   };
 
-  const filteredForMap = clusters.filter((c) => {
+  const placed = applyFilters(clusters, filters, warehouse);
+  const distanceNote = (c: Cluster) => {
+    if (!warehouse) return null;
+    const d = km(warehouse, c.collection_point);
+    const cost = Math.round(d * warehouse.rate * c.total_qtl);
+    return `${Math.round(d)} km away (straight line)${cost > 0 ? ` · about ₹${cost.toLocaleString("en-IN")} to carry all of it` : ""}`;
+  };
+
+  const filteredForMap = placed.filter((c) => {
     const statusOk =
       selectedStatuses.length === 0 || selectedStatuses.includes(c.status);
     const cropOk = !selectedCrop || c.crop_code === selectedCrop;
@@ -389,14 +417,36 @@ export const Buyer: React.FC = () => {
       {/* Main 2-Column Content (1280px desktop layout) */}
       <main className={`flex-1 max-w-[1400px] w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 ${tab === "market" ? "" : "hidden"}`}>
         {/* Left Column: Map + Cluster List (5 cols) */}
-        <div className="lg:col-span-5 flex flex-col gap-3 h-[calc(100vh-88px)]">
+        <div className="lg:col-span-5 flex flex-col gap-3 h-[calc(100vh-88px)] overflow-y-auto">
+          <Watches
+            clusters={clusters}
+            onOpen={(id) => {
+              setFilters(NO_FILTERS);
+              setSelectedId(id);
+            }}
+          />
+          <FilterBar
+            clusters={clusters}
+            filters={filters}
+            onFilters={setFilters}
+            warehouse={warehouse}
+            onWarehouse={setWarehouse}
+            placing={placing}
+            onPlacing={setPlacing}
+          />
           <ClusterMap
+            warehouse={warehouse}
+            placing={placing}
+            onPlace={(lat, lon) => {
+              setWarehouse({ lat, lon, rate: warehouse?.rate ?? 0.3 });
+              setPlacing(false);
+            }}
             clusters={filteredForMap}
             selectedId={selectedId}
             onSelect={setSelectedId}
           />
 
-          <div className="flex-1 min-h-0">
+          <div className="flex-1 min-h-[24rem]">
             {listLoading ? (
               <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500 h-full flex items-center justify-center">
                 Loading clusters...
@@ -407,7 +457,9 @@ export const Buyer: React.FC = () => {
               </div>
             ) : (
               <ClusterList
-                clusters={clusters}
+                clusters={placed}
+                allClusters={clusters}
+                note={distanceNote}
                 selectedId={selectedId}
                 onSelect={setSelectedId}
                 selectedStatuses={selectedStatuses}

@@ -341,3 +341,15 @@ class TestMixUrl:
         url = mix_url(["clip"], "mr", "http://localhost:8000")
         assert "/audio/mix/" in url
         assert url.endswith(".wav")
+
+
+def test_a_re_recorded_clip_gets_a_new_mix(tmp_path, monkeypatch):
+    from app.services import audio
+    monkeypatch.setattr(audio, "AUDIO_ROOT", tmp_path)
+    (tmp_path / "kn").mkdir()
+    (tmp_path / "kn" / "u.wav").write_bytes(b"x" * 100)
+    (tmp_path / "kn" / "u.sha").write_text("old text")
+    first = audio._compute_sha("kn", ["u"])
+    assert audio._compute_sha("kn", ["u"]) == first
+    (tmp_path / "kn" / "u.sha").write_text("new text")
+    assert audio._compute_sha("kn", ["u"]) != first

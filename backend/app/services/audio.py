@@ -68,7 +68,7 @@ def mix(clips: list[str], lang: str) -> str:
     """
     Concatenate WAV clips with 150 ms silence gaps and write to AUDIO_ROOT/mix/<sha>.wav.
 
-    Returns the sha (first 24 hex chars of sha256("lang|clip1|clip2|...")).
+    Returns the sha (24 hex chars over the language, the clip ids and each clip's current recording).
     Returns immediately on cache hit (file already exists).
 
     Clip-id override: a clip id of the form "<other_lang>:<clip_name>" uses the
@@ -211,8 +211,22 @@ def _resolve_clip(clip_id: str, default_lang: str) -> tuple[str, str]:
 
 
 def _compute_sha(lang: str, clips: list[str]) -> str:
-    key = "|".join([lang] + clips)
+    """The mix's file name. It covers each clip's current recording, so a re-recorded clip is never served from the old cache."""
+    key = "|".join([lang] + [f"{c}@{_version(*_resolve_clip(c, lang))}" for c in clips])
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:24]
+
+
+def _version(lang: str, name: str) -> str:
+    """Changes when the recording changes: its size, and the generator's text/voice stamp when there is one."""
+    try:
+        size = (AUDIO_ROOT / lang / f"{name}.wav").stat().st_size
+    except OSError:
+        return ""
+    try:
+        stamp = (AUDIO_ROOT / lang / f"{name}.sha").read_text(encoding="utf-8").strip()
+    except OSError:
+        stamp = ""
+    return f"{size}:{stamp}"
 
 
 def _silent_params():

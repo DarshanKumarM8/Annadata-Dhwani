@@ -40,6 +40,8 @@ npm ci && npm run dev                # http://localhost:5173
 **PIN codes (optional).** A caller who is not registered can type their PIN code to pick a nearby collection point.
 It stays off until the PIN table is loaded from the [GeoNames](https://www.geonames.org/) India postal file
 (`https://download.geonames.org/export/zip/IN.zip`, 1.7 MB, CC BY 4.0):
+Its positions are estimates, sometimes 20 to 30 km out (Mandya 571401 lands 22 km from the town), so the
+distances the phone reads are rough. Use it for testing; check better data before real callers hear it.
 
 ```bash
 .venv/bin/python backend/scripts/load_pincodes.py IN.zip

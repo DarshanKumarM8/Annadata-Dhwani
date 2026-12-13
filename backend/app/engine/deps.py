@@ -6,7 +6,7 @@ import time
 
 from .. import cache
 from ..config import settings
-from ..services import clustering, helper
+from ..services import clustering, helper, requirements
 
 log = logging.getLogger("deps")
 CONSENT_VERSION = "v1"
@@ -73,6 +73,10 @@ class PgDeps:
     async def has_any_live_listing(self, farmer_id) -> bool:
         return bool(await self.pool.fetchval("""SELECT 1 FROM listings WHERE farmer_id = $1::uuid
                        AND status IN ('PENDING_CONFIRM','ACTIVE','ACCEPTED') LIMIT 1""", farmer_id))
+
+    async def demand(self, district: str | None, crop: str | None = None) -> list[dict]:
+        """Open buyer requirements for this district (and crop), for the phone to read out."""
+        return await requirements.for_farmer(self.pool, district, crop)
 
     async def my_listings(self, farmer_id) -> list[dict]:
         return await clustering.farmer_listings(self.pool, farmer_id)

@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from .. import cache, db
 from ..config import settings
 from ..telephony import base
-from . import callwindow
+from . import realcalls, callwindow
 
 log = logging.getLogger("jobs")
 STUCK_S = 300
@@ -174,12 +174,21 @@ async def _dispatch(job: dict) -> None:
         if offer:
             await cache.redis.decr(budget)
         return
+    real = getattr(provider, "name", "") == "exotel"
+    if real and (why := await realcalls.take()):            # switched off, or today's cap reached: costs nothing
+        await db.pool.execute("UPDATE call_jobs SET status = 'FAILED', last_error = $2, updated_at = now() WHERE id = $1::uuid",
+                              job["id"], why)
+        if offer:
+            await cache.redis.decr(budget)
+        return
     try:
         placed = await provider.place_call(phone, {"id": job["id"], "kind": job["kind"], "payload": payload})
     except Exception:
         log.exception("place_call failed")
         placed = False
     if not placed:
+        if real:
+            await realcalls.give_back()
         if offer:
             await cache.redis.decr(budget)
         await _retry_or_fail(job["id"], job["attempts"], job["max_attempts"], "NO_LINE")

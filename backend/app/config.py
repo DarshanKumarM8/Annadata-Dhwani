@@ -62,6 +62,8 @@ class Settings:
     exotel_repeat_menu: int = int(os.getenv("EXOTEL_REPEAT_MENU", "0"))
     verify_radius_m: int = int(os.getenv("VERIFY_RADIUS_M", "500"))
     fpo_verification_fee: float = float(os.getenv("FPO_VERIFICATION_FEE", "50"))   # Rs per deal, owed to the FPO agent's side
+    real_calls_default: str = os.getenv("REAL_CALLS", "off")          # off until an admin turns real calls on
+    real_calls_per_day: int = int(os.getenv("REAL_CALLS_PER_DAY", "20"))  # hard cap on real calls placed per day
     call_window: str = os.getenv("CALL_WINDOW", "08:00-20:00")   # IST; ignored in demo mode; "off" = any time
     farmer_registry_enabled: bool = os.getenv("FARMER_REGISTRY_ENABLED", "0") == "1"   # stays 0 until access is granted in writing
     pickup_days: int = int(os.getenv("PICKUP_DAYS", "3"))

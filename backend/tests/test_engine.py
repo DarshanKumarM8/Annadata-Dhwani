@@ -29,6 +29,7 @@ class FakeDeps:
     async def has_live_listing(self, fid, crop): return crop in self.live
     async def has_any_live_listing(self, fid): return bool(self.live)
     async def get_floor(self, district, crop): return self.floor
+    async def demand(self, district, crop=None): return []
     async def open_ticket(self, phone, fid, reason): return "07"
     async def record_failure(self, phone):
         self.failures += 1

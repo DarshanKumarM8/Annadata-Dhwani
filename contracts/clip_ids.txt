@@ -196,3 +196,12 @@ loan_confirm
 loan_done
 loan_declined
 loan_gone
+main_menu_v4
+demand_intro
+demand_none
+demand_crop_pre
+quintals
+demand_price
+demand_within
+days
+demand_keys

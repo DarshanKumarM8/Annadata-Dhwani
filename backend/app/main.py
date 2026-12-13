@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from . import cache, db, migrate
 from .config import ROOT, production_problems, settings
 from .engine.deps import PgDeps
-from .api import admin, advice, agent, agent_ui, auth, buyer, clusters, ops, partner, ws
+from .api import admin, advice, agent, agent_ui, auth, buyer, clusters, ops, partner, requirements, ws
 from .engine import guard
 from .services import bidding, errlog, jobs, obs, scheduler, sweeper
 from .telephony import exotel, sim
@@ -38,7 +38,7 @@ async def _ensure_prices() -> None:
 async def _warm_prompts() -> None:
     """Mix the prompts every call starts with, so the first caller of the day does not wait for audio to be built."""
     from .engine.audio_shim import mix_url
-    sets = [["welcome", "kn:lang_option", "hi:lang_option", "en:lang_option"], ["consent"], ["main_menu_v3"], ["ask_qty"],
+    sets = [["welcome", "kn:lang_option", "hi:lang_option", "en:lang_option"], ["consent"], ["main_menu_v4"], ["ask_qty"],
             ["crop_menu_intro", "cropkey_ragi_1", "cropkey_paddy_common_2", "cropkey_maize_3", "helper_key_0"]]
     try:
         for lang in ("kn", "hi", "en"):
@@ -85,6 +85,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Annadata Dhwani", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins(), allow_methods=["*"], allow_headers=["*"])
 app.add_middleware(obs.Observe)
+app.include_router(requirements.router)
 app.include_router(sim.router)
 app.include_router(exotel.router)
 app.include_router(ops.router)

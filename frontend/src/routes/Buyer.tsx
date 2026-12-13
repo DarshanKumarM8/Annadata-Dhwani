@@ -6,6 +6,7 @@ import { ClusterList } from "../components/buyer/ClusterList";
 import { ClusterDetail } from "../components/buyer/ClusterDetail";
 import { ClusterMap } from "../components/buyer/ClusterMap";
 import { MyBidsTab, MyDealsTab } from "../components/buyer/MyBidsDealsTabs";
+import { RequirementsTab } from "../components/buyer/RequirementsTab";
 import {
   type BidProgress,
   type Cluster,
@@ -48,7 +49,7 @@ export const Buyer: React.FC = () => {
   const [selectedStatuses, setSelectedStatuses] =
     useState<ClusterStatus[]>(DEFAULT_STATUSES);
   const [selectedCrop, setSelectedCrop] = useState<string>("");
-  const [tab, setTab] = useState<"market" | "bids" | "deals">("market");
+  const [tab, setTab] = useState<"market" | "needs" | "bids" | "deals">("market");
   const [dealsKey, setDealsKey] = useState(0); // bumps when a deal changes so the My deals tab reloads
 
   const fetchClusters = useCallback(async () => {
@@ -350,7 +351,7 @@ export const Buyer: React.FC = () => {
 
       <div className="border-b border-slate-200 bg-white print:hidden">
         <div className="mx-auto flex max-w-[1400px] gap-1 px-4">
-          {([["market", "Market"], ["bids", "My bids"], ["deals", "My deals"]] as const).map(([k, label]) => (
+          {([["market", "Market"], ["needs", "Requirements"], ["bids", "My bids"], ["deals", "My deals"]] as const).map(([k, label]) => (
             <button
               key={k}
               type="button"
@@ -372,6 +373,11 @@ export const Buyer: React.FC = () => {
               setTab("market");
             }}
           />
+        </main>
+      )}
+      {tab === "needs" && (
+        <main className="mx-auto w-full max-w-[1400px] flex-1 p-4">
+          <RequirementsTab />
         </main>
       )}
       {tab === "deals" && (

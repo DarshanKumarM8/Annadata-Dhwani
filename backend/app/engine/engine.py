@@ -19,7 +19,7 @@ log = logging.getLogger("engine")
 MAX_RETRIES = 2
 REPEAT_KEY = "8"
 # QTY is not here on purpose: a lone 8 is a valid quantity there. At PRICE a lone 8 can never be a price (minimum is in the thousands).
-REPEATABLE = {"ADVICE", "STATUS", "QTY_CONFIRM", "PRICE", "GUARD", "FINAL", "PROXY_READBACK"}
+REPEATABLE = {"ADVICE", "DEMAND", "STATUS", "QTY_CONFIRM", "PRICE", "GUARD", "FINAL", "PROXY_READBACK"}
 FAIL_TICKET_THRESHOLD = 3
 
 
@@ -45,6 +45,8 @@ async def _enter(deps, s: dict, state: str, prefix: list[str] | None = None) -> 
         d["page"] = 0
     elif state == "STATUS":
         d["rows"] = await deps.my_listings(s["farmer_id"])
+    elif state == "DEMAND":
+        d["demand"] = await deps.demand(s["district_code"])
     elif state == "WITHDRAW_PICK":
         d["lots"] = await deps.live_lots(s["farmer_id"])
     elif state == "PRICE":
@@ -212,8 +214,19 @@ async def _apply(deps, s: dict, digits: str) -> Action | None:
             return act
         if one == "5":                       # store the grain and borrow against it
             return await _store_pick(deps, s)
+        if one == "6":                       # what buyers near me want
+            return await _enter(deps, s, "DEMAND")
         if one == "0":
             return await _enter(deps, s, "HELP")
+        return None
+
+    if st == "DEMAND":
+        if one == "1":
+            return await _enter(deps, s, "CROP")
+        if one == "9":
+            return flows.build("DEMAND", s)
+        if one == "0":
+            return await _home(deps, s)
         return None
 
     if st == "STORE_PICK":
@@ -317,7 +330,8 @@ async def _apply(deps, s: dict, digits: str) -> Action | None:
             return await _enter(deps, s, "MAIN", ["already_listed"])
         d["crop"] = crop
         d["crop_info"] = await deps.get_crop(crop)
-        return await _enter(deps, s, "QTY")
+        wanted = await deps.demand(s["district_code"], crop)        # a buyer is asking for this crop: say so first
+        return await _enter(deps, s, "QTY", flows.demand_for_crop(wanted[0]) if wanted else None)
 
     if st == "QTY":
         if not digits.isdigit():

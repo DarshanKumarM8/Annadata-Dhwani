@@ -17,7 +17,7 @@ from fastapi.responses import Response
 
 from .. import cache, db
 from ..config import settings
-from ..services import audit, errlog, pricing, roster
+from ..services import audit, errlog, pricing, realcalls, roster
 from ..services.phones import normalise_phone
 from .auth import ApiError, require
 
@@ -516,7 +516,21 @@ async def system(_: dict = admin):
     out["pending_buyers"] = await db.pool.fetchval("SELECT count(*) FROM buyers WHERE status = 'PENDING'")
     out["open_disputes"] = await db.pool.fetchval("SELECT count(*) FROM deals WHERE status = 'DISPUTED'")
     out["recent_errors"] = errlog.recent(20)
+    out["real_calls"] = await realcalls.status()
     return out
+
+
+@router.post("/real-calls")
+async def real_calls(body: dict, who: dict = admin):
+    """Turn real (paid) phone calls on or off. Off: calls are not placed and cost nothing; the simulator still works."""
+    on = body.get("enabled")
+    if not isinstance(on, bool):
+        raise ApiError(422, "BAD_VALUE")
+    before = await realcalls.enabled()
+    await realcalls.set_enabled(on, who["sub"])
+    async with db.pool.acquire() as conn:
+        await audit.log(conn, who, "real_calls.set", "system", "real_calls", {"enabled": before}, {"enabled": on})
+    return await realcalls.status()
 
 
 @router.get("/audit")

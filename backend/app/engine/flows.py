@@ -18,6 +18,7 @@ SPEC: dict[str, tuple[int, str, int]] = {
     "CONSENT": (1, "", 8),
     "MAIN": (1, "", 6),
     "STATUS": (1, "", 6),
+    "DEMAND": (1, "", 10),
     "WITHDRAW_PICK": (1, "", 8),
     "WITHDRAW_CONFIRM": (1, "", 8),
     "CROP": (1, "", 6),
@@ -66,6 +67,18 @@ def _status_row(r: dict) -> list[str]:
     return head + ["st_expired" if r["state"] == "EXPIRED" else "st_waiting"]
 
 
+def demand_row(r: dict) -> list[str]:
+    """One buyer requirement: crop, quantity still wanted, price, how many days the buyer has left."""
+    return [f"crop_{r['crop']}", *_num(r["qty"]), "quintals", "demand_price", *_num(r["price"]), "rupees_per_qtl",
+            "demand_within", *_num(r["days"]), "days"]
+
+
+def demand_for_crop(r: dict) -> list[str]:
+    """Said when the farmer picks a crop that a buyer is asking for, before the quantity question."""
+    return ["demand_crop_pre", *_num(r["qty"]), "quintals", "demand_price", *_num(r["price"]), "rupees_per_qtl",
+            "demand_within", *_num(r["days"]), "days"]
+
+
 def advice_clips(crop: str, a: dict) -> list[str]:
     """Spoken market advice: today's price here, the best other market, the trend, the recommendation with its range, how sure we are."""
     o = {x["kind"]: x for x in a["options"]}
@@ -95,7 +108,12 @@ def clips_for(state: str, s: dict) -> list[str]:
     if state == "CONSENT":
         return ["consent"]
     if state == "MAIN":
-        return ["main_menu_v3"]
+        return ["main_menu_v4"]
+    if state == "DEMAND":
+        rows = d.get("demand", [])
+        if not rows:
+            return ["demand_none", "demand_keys"]
+        return ["demand_intro", *[c for r in rows for c in demand_row(r)], "demand_keys"]
     if state == "ADVICE":
         return advice_clips(d["crop"], d["advice_result"])
     if state == "STORE_PICK":

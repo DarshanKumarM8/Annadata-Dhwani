@@ -1,5 +1,6 @@
 """FPO agent endpoints: login, tasks, verification, triage, payment confirmation (contract C4). Owner: Darshan."""
 import asyncio
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -12,11 +13,12 @@ from .. import cache, db
 from ..config import settings
 from ..telephony import base as telephony
 from ..services import deals as deal_svc
-from ..services import events, helper, limits, storage, urgency, views
+from ..services import events, helper, limits, requirements, storage, urgency, views
 from .auth import ApiError, make_token, require
 
 MAX_CAPTURE_AGE, MAX_OFFLINE_AGE = timedelta(minutes=10), timedelta(hours=12)
 router = APIRouter(prefix="/api")
+log = logging.getLogger("agent")
 MAX_PHOTO = 2 * 1024 * 1024
 
 
@@ -131,6 +133,11 @@ async def verify_capture(cid, photo, grade, lat, lon, accuracy_m, captured_at, m
     except asyncpg.DataError:
         raise ApiError(404, "NOT_FOUND")
     await events.publish(seqs)
+    if status == "BIDDING":
+        try:
+            await requirements.match_cluster(db.pool, cid)     # a buyer's standing requirement bids at once
+        except Exception:
+            log.exception("requirement bid failed")            # the scheduler tries again within seconds
     return JSONResponse({"cluster_id": cid, "status": status, "bidding_ends_at": ends.isoformat() if ends else None},
                         status_code=201)
 

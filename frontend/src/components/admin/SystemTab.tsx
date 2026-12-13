@@ -1,6 +1,7 @@
 // Owner: Darshan. Health, call budget, queue, Exotel mode, recent errors, and the audit trail.
 import { useEffect } from "react";
-import { Pill, Table, useLoad, when } from "./ui";
+import { api } from "../../lib/api";
+import { btn, btn2, Pill, Table, useLoad, when } from "./ui";
 
 export default function SystemTab() {
   const sys = useLoad<any>("/api/admin/system");
@@ -18,6 +19,17 @@ export default function SystemTab() {
           <div className="rounded border bg-white p-3">Calls today <b>{s.calls_today}</b> of {s.call_budget}<br />Telephony: <b>{s.provider}</b>{s.demo_mode && <> <Pill text="demo mode" tone="warn" /></>}<br />Calling hours: {s.demo_mode ? "any time (demo)" : s.call_window}</div>
           <div className="rounded border bg-white p-3">Call queue: {Object.keys(s.queue).length ? Object.entries(s.queue).map(([k, v]) => `${k} ${v}`).join(", ") : "empty"}<br />Next job: {when(s.next_job_at)}</div>
           <div className="rounded border bg-white p-3">Buyers awaiting approval <b>{s.pending_buyers}</b><br />Open disputes <b>{s.open_disputes}</b></div>
+          <div className="rounded border bg-white p-3 sm:col-span-2">
+            Real phone calls: {s.real_calls.enabled ? <Pill text="ON (costs money)" tone="warn" /> : <Pill text="off" tone="ok" />}
+            <span className="ml-2">{s.real_calls.used_today} of {s.real_calls.per_day} used today</span>
+            <button className={`${s.real_calls.enabled ? btn2 : btn} ml-3`} onClick={async () => {
+              const on = !s.real_calls.enabled;
+              if (on && !window.confirm(`Turn real calls on? Each call costs money. At most ${s.real_calls.per_day} a day.`)) return;
+              await api.post("/api/admin/real-calls", { enabled: on });
+              sys.reload();
+            }}>{s.real_calls.enabled ? "Turn off" : "Turn on"}</button>
+            <p className="mt-1 text-xs text-stone-500">Off: no real call is placed and nothing is charged. The phone simulator always works.</p>
+          </div>
           <div className="rounded border bg-white p-3">Official farmer-registry lookup: <b>{s.farmer_registry_enabled ? "on" : "off"}</b></div>
         </div>
       )}

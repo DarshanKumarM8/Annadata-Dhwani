@@ -269,7 +269,14 @@ async def tick(pool) -> None:
 
 
 async def run(interval_s: float = 3) -> None:
+    from . import requirements                    # imported here: requirements uses place_bid from this module
     while True:
+        try:
+            await requirements.tick(db.pool)      # standing bids first, so they are in before an auction closes
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("requirements pass failed")
         try:
             await tick(db.pool)
         except asyncio.CancelledError:

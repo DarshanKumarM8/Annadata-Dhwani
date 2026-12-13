@@ -32,6 +32,7 @@ WIPE = [
     "DELETE FROM deals",
     "UPDATE clusters SET best_bid_id = NULL",
     "DELETE FROM bids",
+    "DELETE FROM buyer_requirements",
     "DELETE FROM verifications",
     "DELETE FROM call_jobs",
     "DELETE FROM listings",

@@ -34,7 +34,7 @@ class D(FakeDeps):
 
 async def test_main_menu_has_the_new_keys():
     acts, _ = await walk(D(), [])
-    assert acts[0].state == "MAIN" and acts[0].clips == ["main_menu_v3"] and acts[0].max_digits == 1
+    assert acts[0].state == "MAIN" and acts[0].clips == ["main_menu_v4"] and acts[0].max_digits == 1
 
 
 async def test_status_reads_every_state():
@@ -155,7 +155,8 @@ def test_every_clip_the_flows_can_play_is_in_the_contract_and_prompts():
     prompts = yaml.safe_load((Path(__file__).resolve().parents[1] / "prompts.yaml").read_text(encoding="utf-8"))
     s = {"lang": "en", "data": {"rows": ROWS, "lots": LOTS, "wd": LOTS[0], "menu": ["ragi"], "qty": 5, "crop": "ragi",
                                 "offer": {"price": 2450, "qty": 10, "crop": "maize", "ask": 3000}, "code": 1234, "verbal_code": "07"}}
-    for st in ("MAIN", "STATUS", "WITHDRAW_PICK", "WITHDRAW_CONFIRM"):
+    s["data"]["demand"] = [{"crop": "ragi", "qty": 20, "price": 3200, "days": 9}]
+    for st in ("MAIN", "STATUS", "WITHDRAW_PICK", "WITHDRAW_CONFIRM", "DEMAND"):
         for clip in flows.clips_for(st, s):
             if re.match(r"(d_\d|qty_|cropkey_|crop_)", clip):          # numbers and crop names are generated per value
                 continue

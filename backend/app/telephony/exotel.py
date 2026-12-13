@@ -34,7 +34,7 @@ from ..engine import session as store
 from ..engine.actions import Action, Event
 from ..engine.audio_shim import mix_url
 from ..engine.service import mark_dropped, process
-from ..services import jobs
+from ..services import jobs, realcalls
 
 log = logging.getLogger("exotel")
 router = APIRouter(prefix="/tel/exotel/{secret}")
@@ -197,6 +197,9 @@ async def bridge(agent_phone: str, farmer_phone: str, ticket_id: str) -> bool:
     s = settings
     if not (s.exotel_sid and s.exotel_api_key and s.exotel_api_token and s.exophone):
         log.error("Exotel is not fully configured (sid, key, token and ExoPhone are needed)")
+        return False
+    if why := await realcalls.take():
+        log.warning("bridge call not placed: %s", why)
         return False
     form = {"From": agent_phone, "To": farmer_phone, "CallerId": s.exophone, "CallType": "trans",
             "TimeLimit": str(s.call_cap_s), "TimeOut": "30", "CustomField": f"bridge:{ticket_id}"}

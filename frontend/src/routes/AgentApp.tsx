@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { BuyersWant } from "../components/agent/BuyersWant";
 import { api } from "../lib/api";
 import LiveCamera, { type CaptureMeta } from "../components/agent/LiveCamera";
 import DealsTab, { useDealsFeed } from "../components/agent/DealsTab";
@@ -680,6 +681,7 @@ export default function AgentApp(): React.ReactElement {
         {/* TAB 1: CLUSTERS WAITING FOR VERIFICATION */}
         {activeTab === "clusters" && (
           <div className="space-y-4">
+            <BuyersWant token={token} />
             {/* Collection point filter */}
             <div className="bg-slate-900 p-3 rounded-2xl border border-slate-800 space-y-2">
               <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">

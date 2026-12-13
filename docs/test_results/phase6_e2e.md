@@ -1,6 +1,6 @@
 # End-to-end browser run
 
-Run 2026-12-13 07:30 UTC on Windows, command `python scripts/e2e.py` (from `backend/`).
+Run 2026-12-13 07:52 UTC on Windows, command `python scripts/e2e.py` (from `backend/`).
 Simulator phone and headless browser; no real Exotel call, no real camera or Android device (those are Nahyan's N6.1).
 
 | Step | Result | Detail |
@@ -17,7 +17,7 @@ Simulator phone and headless browser; no real Exotel call, no real camera or And
 | warehouse records the deposit | pass | 1.5 s |
 | lender offers a loan against it | pass | 1.5 s |
 | ops page shows call state live | pass | a call's state appeared on the ops page while it was live |
-| FPO manager screen | pass | admin created a manager; the manager signed in and opened all six tabs |
+| FPO manager screen | pass | admin created a manager; the manager signed in and opened the tabs, and saved a crop menu |
 | buyer map | pass | warehouse distance, a watch, district and state totals, and the place filter |
 | a crop that is not in the menu reaches the agent | pass | pressed 0, spoke into a fake microphone, the agent claimed the ticket and played it |
 | no uncaught errors in any page | pass | 0.0 s |

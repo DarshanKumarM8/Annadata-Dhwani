@@ -40,6 +40,7 @@ SPEC: dict[str, tuple[int, str, int]] = {
     "PROXY_READBACK": (1, "", 10),
     "PIN": (6, "#", 12),
     "SPEAK_CROP": (1, "", 8),
+    "REQ_ALERT": (1, "", 10),
     "POINT_PICK": (1, "", 10),
 }
 
@@ -148,6 +149,8 @@ def clips_for(state: str, s: dict) -> list[str]:
         return ["withdraw_pick_intro", *[f"cropkey_{l['crop']}_{i}" for i, l in enumerate(d.get("lots", []), start=1)], "back_key_0"]
     if state == "WITHDRAW_CONFIRM":
         return ["withdraw_confirm_intro", *_qty(d["wd"]["qty"]), f"crop_{d['wd']['crop']}", "withdraw_confirm_keys"]
+    if state == "REQ_ALERT":
+        return ["alert_intro", *demand_row(d["alert"]), "alert_keys"]
     if state == "SPEAK_CROP":
         return ["say_crop"]
     if state == "CROP":
@@ -193,6 +196,8 @@ def clips_for(state: str, s: dict) -> list[str]:
     if state == "DONE_PROXY":
         return ["proxy_done"]
     if state == "BYE":
+        if d.get("alert_stopped"):
+            return ["alert_stopped"]
         if d.get("loan_declined"):
             return ["loan_declined"]
         if d.get("loan_gone"):

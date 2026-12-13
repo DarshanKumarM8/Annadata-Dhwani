@@ -170,6 +170,8 @@ demo or simulator mode only).
 | `POST /api/fpo/agents` | fpo_manager | agent create |
 | `POST /api/fpo/agents/{aid}/{action}` | fpo_manager | agent action |
 | `GET /api/fpo/stock` | fpo_manager | Where the members' produce is now: listed and pooling, in auction, sold and waiting for pickup, or in storage. |
+| `GET /api/fpo/crop-menu` | fpo_manager | This FPO's list for a month (0 = every month), with the automatic district ranking shown beside it. |
+| `PUT /api/fpo/crop-menu` | fpo_manager | Set the order members hear on the phone. An empty list goes back to the automatic one. |
 | `GET /api/fpo/demand` | fpo_manager | demand |
 | `GET /api/fpo/reports` | fpo_manager | By month of pickup. mandi_value uses the fair price quoted when each lot was listed; only lots with one are compared. |
 | `GET /api/fpo/settlements` | fpo_manager | Each deal with each farmer's share by weighed quantity. Shares can be paid once the lots are weighed (PICKED_UP). |

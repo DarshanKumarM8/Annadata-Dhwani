@@ -32,6 +32,9 @@ class FakeDeps:
     async def get_floor(self, district, crop): return self.floor
     async def demand(self, district, crop=None): return []
     async def open_ticket(self, phone, fid, reason): return "07"
+    async def get_alert(self, rid, phone):
+        return {"farmer_id": "f1", "lang": "kn", "district_code": "KA-MANDYA", "crop": "maize", "qty": 20, "price": 3200, "days": 9}
+    async def stop_alerts(self, fid): self.stopped = fid
     async def pins_loaded(self): return bool(self.pins)
     async def points_near_pin(self, pin): return self.pins.get(pin)
     async def set_ticket_place(self, phone, pin, point_id): self.places.append((pin, point_id))
@@ -158,6 +161,32 @@ async def test_crop_not_in_menu_on_a_real_line_goes_straight_to_a_helper():
     a, s = await handle_event(d, None, Event(kind="start", call_id="c1", phone="+919800000001", provider="exotel"))
     a, s = await call(d, s, "digits", "0")
     assert a.state == "HELP" and a.clips[0] == "crop_noted" and a.record_s == 0
+
+
+async def _alert(deps, keys):
+    a, s = await handle_event(deps, None, Event(kind="start", call_id="c1", phone="+919800000001",
+                                                job={"id": "j1", "kind": "REQ_ALERT", "payload": {"requirement_id": "r1"}}))
+    out = [a]
+    for k in keys:
+        a, s = await call(deps, s, "digits", k)
+        out.append(a)
+    return out, s
+
+
+async def test_alert_call_says_what_the_buyer_wants_and_1_lists_it():
+    d = FakeDeps()
+    acts, s = await _alert(d, ["1", "12", "1", "3600", "1"])
+    assert acts[0].state == "REQ_ALERT" and acts[0].clips[:2] == ["alert_intro", "crop_maize"] and acts[0].clips[-1] == "alert_keys"
+    assert [a.state for a in acts[1:]] == ["QTY", "QTY_CONFIRM", "PRICE", "FINAL", "DONE"]
+    assert d.committed[0]["crop"] == "maize" and d.committed[0]["qty"] == 12
+
+
+async def test_alert_call_2_ends_it_and_0_stops_future_calls():
+    d = FakeDeps()
+    acts, _ = await _alert(d, ["2"])
+    assert acts[-1].state == "BYE" and acts[-1].clips == ["bye"] and not hasattr(d, "stopped")
+    acts, _ = await _alert(d, ["0"])
+    assert acts[-1].clips == ["alert_stopped"] and d.stopped == "f1"
 
 
 async def test_help_key_from_main_menu():

@@ -54,6 +54,12 @@ class PgDeps:
             mine = await self.pool.fetch("""SELECT crop_code FROM listings WHERE farmer_id = $1::uuid
                                             GROUP BY crop_code ORDER BY MAX(created_at) DESC LIMIT 3""", farmer_id)
             menu = [r["crop_code"] for r in mine]
+        if farmer_id:                      # the farmer's FPO may have set its own list: that replaces the district ranking
+            rows = await self.pool.fetch("""SELECT month, crop_code FROM fpo_crop_menu WHERE month IN ($2, 0)
+                AND fpo_id = (SELECT fpo_id FROM farmers WHERE id = $1::uuid) ORDER BY rank""", farmer_id, month)
+            own = [r["crop_code"] for r in rows if r["month"] == month] or [r["crop_code"] for r in rows if r["month"] == 0]
+            if own:
+                return (menu + [c for c in own if c not in menu])[:MENU_MAX]
         ranked = await self.pool.fetch("""SELECT crop_code FROM crop_calendar
                                           WHERE district_code = $1 AND month = $2 ORDER BY rank, crop_code""", district, month)
         menu += [r["crop_code"] for r in ranked if r["crop_code"] not in menu]
@@ -155,6 +161,12 @@ class PgDeps:
 
     async def set_ticket_place(self, phone: str, pin: str, point_id: str | None) -> None:
         await helper.set_place(self.pool, phone, pin, point_id)
+
+    async def get_alert(self, requirement_id: str, phone: str) -> dict | None:
+        return await requirements.alert_for(self.pool, requirement_id, phone)
+
+    async def stop_alerts(self, farmer_id) -> None:
+        await self.pool.execute("UPDATE farmers SET alerts_off = true WHERE id = $1::uuid", farmer_id)
 
     async def get_proxy(self, listing_id: str) -> dict | None:
         return await helper.proxy_for_call(self.pool, listing_id)

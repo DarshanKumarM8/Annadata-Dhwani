@@ -19,7 +19,7 @@ log = logging.getLogger("engine")
 MAX_RETRIES = 2
 REPEAT_KEY = "8"
 # QTY is not here on purpose: a lone 8 is a valid quantity there. At PRICE a lone 8 can never be a price (minimum is in the thousands).
-REPEATABLE = {"ADVICE", "DEMAND", "STATUS", "QTY_CONFIRM", "PRICE", "GUARD", "FINAL", "PROXY_READBACK"}
+REPEATABLE = {"REQ_ALERT", "ADVICE", "DEMAND", "STATUS", "QTY_CONFIRM", "PRICE", "GUARD", "FINAL", "PROXY_READBACK"}
 FAIL_TICKET_THRESHOLD = 3
 
 
@@ -105,6 +105,17 @@ async def _start_loan(deps, ev: Event) -> tuple[Action, dict | None]:
     return await _enter(deps, s, "LOAN_OFFER"), s
 
 
+async def _start_alert(deps, ev: Event) -> tuple[Action, dict | None]:
+    """Outbound REQ_ALERT call: a buyer is asking for a crop this farmer has sold before."""
+    a = await deps.get_alert(ev.job["payload"]["requirement_id"], ev.phone)
+    if not a:                                      # filled, cancelled or past its date
+        return Action(hangup_now=True), None
+    s = new_session(ev.phone, ev.provider or deps.provider, ev.call_id, deps.now())
+    s.update(kind="REQ_ALERT", farmer_id=a["farmer_id"], district_code=a["district_code"], lang=a["lang"] or "kn")
+    s["data"] = {"job_id": ev.job.get("id"), "alert": {k: a[k] for k in ("crop", "qty", "price", "days")}}
+    return await _enter(deps, s, "REQ_ALERT"), s
+
+
 async def _start(deps, s: dict | None, ev: Event) -> tuple[Action, dict | None]:
     now = deps.now()
     if ev.job and ev.job.get("kind") == "BID_OFFER":
@@ -113,6 +124,8 @@ async def _start(deps, s: dict | None, ev: Event) -> tuple[Action, dict | None]:
         return await _start_proxy(deps, ev)
     if ev.job and ev.job.get("kind") == "LOAN_OFFER":
         return await _start_loan(deps, ev)
+    if ev.job and ev.job.get("kind") == "REQ_ALERT":
+        return await _start_alert(deps, ev)
     if s and s["state"] not in TERMINAL and s["state"] in RESUMABLE:
         s.update(call_id=ev.call_id, started_at=now, retries=0)
         return flows.build(s["state"], s, ["welcome_back"]), s
@@ -144,7 +157,7 @@ async def _retry(deps, s: dict, invalid: bool) -> Action:
         if s["state"] == "STATUS":               # the farmer just listened and hung up on the menu: a normal end, not a failed call
             return await _enter(deps, s, "BYE")
         s["data"]["failed_input"] = True
-        if s["kind"] in ("BID_OFFER", "PROXY_CONFIRM", "LOAN_OFFER"):    # nothing recorded: the job queue calls again
+        if s["kind"] in ("BID_OFFER", "PROXY_CONFIRM", "LOAN_OFFER", "REQ_ALERT"):    # nothing recorded: the job queue calls again
             return await _enter(deps, s, "BYE")
         if await deps.record_failure(s["phone"]) >= FAIL_TICKET_THRESHOLD:   # 3 failed calls in 24 h: get a human
             s["data"]["help_reason"] = "IVR_FAIL_3"
@@ -251,6 +264,21 @@ async def _apply(deps, s: dict, digits: str) -> Action | None:
         if one == "0":
             return await _enter(deps, s, "HELP")
         return None
+
+    if st == "REQ_ALERT":
+        if one == "0":
+            await deps.stop_alerts(s["farmer_id"])
+            d["alert_stopped"] = True
+            return await _enter(deps, s, "BYE")
+        if one == "2":
+            return await _enter(deps, s, "BYE")
+        if one != "1":
+            return None
+        crop = d["alert"]["crop"]
+        if await deps.has_live_listing(s["farmer_id"], crop):
+            return await _enter(deps, s, "MAIN", ["already_listed"])
+        d["crop"], d["crop_info"] = crop, await deps.get_crop(crop)
+        return await _enter(deps, s, "QTY")
 
     if st == "DEMAND":
         if one == "1":

@@ -105,6 +105,38 @@ def test_grade_too_low_or_price_below_the_ask_gets_no_bid(rworld):
 
 
 @db_only
+def test_alert_calls_go_once_to_farmers_who_sold_the_crop_before(rworld):
+    from fastapi.testclient import TestClient
+    from app.engine.deps import PgDeps
+    from app.main import app
+    from app.services import requirements
+    with TestClient(app) as client:
+        run = client.portal.call
+        t = Trade(client)
+        lid = run(db.pool.fetchval, "SELECT id::text FROM listings LIMIT 1")
+        if lid is None:
+            run(db.pool.execute, """INSERT INTO listings (farmer_id, cluster_id, crop_code, qty_qtl, ask_price, source, status)
+                SELECT f.id, NULL, 'maize', 5, 3000, 'IVR', 'WITHDRAWN' FROM farmers f WHERE f.status = 'ACTIVE' ORDER BY f.phone LIMIT 1""")
+        f = run(db.pool.fetchrow, """SELECT f.id::text, f.phone FROM farmers f WHERE f.status = 'ACTIVE' ORDER BY f.phone LIMIT 1""")
+        run(db.pool.execute, "UPDATE farmers SET consent_at = now(), alerts_off = false WHERE id = $1::uuid", f["id"])
+        run(db.pool.execute, "DELETE FROM call_jobs WHERE kind = 'REQ_ALERT'")
+        run(db.pool.execute, """UPDATE listings SET status = 'WITHDRAWN', crop_code = 'maize' WHERE farmer_id = $1::uuid""", f["id"])
+        r = client.post("/api/requirements", json=_req(), headers=hdr(t.tb))
+        assert r.status_code == 201, r.text
+        rid = r.json()["id"]
+        jobs = run(db.pool.fetch, "SELECT phone, max_attempts FROM call_jobs WHERE kind = 'REQ_ALERT'")
+        assert f["phone"] in [j["phone"] for j in jobs] and all(j["max_attempts"] == 1 for j in jobs)
+        assert run(requirements.alert_farmers, db.pool, rid) == 0                        # not a second time
+        pg = PgDeps(db.pool)
+        said = run(pg.get_alert, rid, f["phone"])
+        assert said["crop"] == "maize" and said["price"] == 3200
+        run(pg.stop_alerts, f["id"])
+        assert run(pg.get_alert, rid, f["phone"]) is None
+        run(db.pool.execute, "UPDATE farmers SET alerts_off = false WHERE id = $1::uuid", f["id"])
+        run(db.pool.execute, "DELETE FROM call_jobs WHERE kind = 'REQ_ALERT'")
+
+
+@db_only
 def test_real_call_switch_and_daily_cap():
     from app import cache
     from app.services import realcalls

@@ -22,6 +22,7 @@ async def _clear():
     await c.execute("DELETE FROM farmer_payouts")
     await c.execute("DELETE FROM fpo_managers")
     await c.execute("DELETE FROM agents WHERE name = 'Mgr test agent'")
+    await c.execute("DELETE FROM fpo_crop_menu")
     await c.execute("DELETE FROM farmers WHERE name LIKE 'Mgr test%'")
     await c.execute("DELETE FROM fpos WHERE name = $1", OTHER)
     await c.close()
@@ -111,3 +112,30 @@ def test_a_manager_cannot_reach_another_fpo(world):
         # deactivated at once
         client.post(f"/api/admin/fpo-managers/{mid}/deactivate", headers=hdr(t.ta))
         assert client.get("/api/fpo/me", headers=hdr(m)).status_code == 403
+
+
+def test_the_fpo_menu_replaces_the_district_ranking_for_its_members_only(world):
+    from fastapi.testclient import TestClient
+    from app import db
+    from app.engine.deps import PgDeps
+    from app.main import app
+    with TestClient(app) as client:
+        t = Trade(client)
+        fpo_id = t.v("SELECT fpo_id::text FROM collection_points WHERE name = 'D4 test yard'")
+        _, m = _manager(client, t, fpo_id)
+        put = lambda month, crops: client.put("/api/fpo/crop-menu", headers=hdr(m), json={"month": month, "crops": crops})
+        for bad in (["maize"], ["maize", "maize", "ragi"], ["maize", "ragi", "gold"]):
+            assert put(0, bad).status_code == 422
+        assert put(13, []).status_code == 422
+        assert put(0, ["sunflower", "tur", "jowar"]).status_code == 200
+        assert client.get("/api/fpo/crop-menu?month=0", headers=hdr(m)).json()["crops"] == ["sunflower", "tur", "jowar"]
+        member = t.v("""INSERT INTO farmers (phone, name, fpo_id, village, district_code, geog, collection_point_id)
+            SELECT '+919700012396', 'Mgr test menu', p.fpo_id, 'V', p.district_code, p.geog, p.id FROM collection_points p
+            WHERE p.name = 'D4 test yard' RETURNING id::text""")
+        pg = PgDeps(db.pool)
+        menu = lambda month: client.portal.call(pg.crop_menu, "KA-MANDYA", month, member)
+        assert menu(3) == ["sunflower", "tur", "jowar"]                        # "every month" list
+        assert put(3, ["ragi", "maize", "tur"]).status_code == 200
+        assert menu(3) == ["ragi", "maize", "tur"] and menu(4) == ["sunflower", "tur", "jowar"]
+        assert put(3, []).status_code == 200 and put(0, []).status_code == 200
+        assert len(menu(3)) >= 3 and menu(3) != ["sunflower", "tur", "jowar"]  # back to the district ranking

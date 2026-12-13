@@ -23,7 +23,7 @@ LOCK_RETRY_S = 15
 
 CLAIM = """UPDATE call_jobs SET status = 'DIALING', attempts = attempts + 1, updated_at = now()
            WHERE id = (SELECT id FROM call_jobs WHERE status = 'QUEUED' AND run_at <= now()
-                       ORDER BY run_at FOR UPDATE SKIP LOCKED LIMIT 1)
+                       ORDER BY (kind = 'REQ_ALERT'), run_at FOR UPDATE SKIP LOCKED LIMIT 1)      -- alerts wait for the rest
            RETURNING id::text, phone, kind, payload, attempts, max_attempts"""
 
 
@@ -95,6 +95,11 @@ async def _loan_waiting(payload: dict) -> bool:
     return bool(await db.pool.fetchval("SELECT 1 FROM loans WHERE id = $1::uuid AND status = 'OFFERED'", payload["loan_id"]))
 
 
+async def _alert_wanted(payload: dict) -> bool:
+    return bool(await db.pool.fetchval("""SELECT 1 FROM buyer_requirements
+        WHERE id = $1::uuid AND status = 'OPEN' AND need_by >= current_date""", payload["requirement_id"]))
+
+
 async def helper_flag(listing_id: str, note: str) -> None:
     from . import events, helper
     async with db.pool.acquire() as conn, conn.transaction():
@@ -115,6 +120,11 @@ async def on_call_end(job_id: str, answered: bool = True) -> str | None:
     if not j or j["status"] not in ("DIALING", "IN_CALL"):
         return None
     if j["kind"] == "CALLBACK":                 # the farmer picked up: the call did its job
+        if answered:
+            await db.pool.execute("UPDATE call_jobs SET status = 'DONE', updated_at = now() WHERE id = $1::uuid", job_id)
+            return "DONE"
+        return await _retry_or_fail(job_id, j["attempts"], j["max_attempts"], "NO_ANSWER")
+    if j["kind"] == "REQ_ALERT":                # news, not a decision: one call, answered or not
         if answered:
             await db.pool.execute("UPDATE call_jobs SET status = 'DONE', updated_at = now() WHERE id = $1::uuid", job_id)
             return "DONE"
@@ -140,10 +150,11 @@ async def on_call_end(job_id: str, answered: bool = True) -> str | None:
 
 async def _dispatch(job: dict) -> None:
     payload, phone = _payload(job), job["phone"]
-    offer = job["kind"] in ("BID_OFFER", "PROXY_CONFIRM", "LOAN_OFFER")        # these cost a call and count against the daily budget
+    offer = job["kind"] in ("BID_OFFER", "PROXY_CONFIRM", "LOAN_OFFER", "REQ_ALERT")        # these cost a call and count against the daily budget
     if (job["kind"] == "BID_OFFER" and not await _offer_open(payload)) or \
             (job["kind"] == "PROXY_CONFIRM" and not await _proxy_waiting(payload)) or \
-            (job["kind"] == "LOAN_OFFER" and not await _loan_waiting(payload)):
+            (job["kind"] == "LOAN_OFFER" and not await _loan_waiting(payload)) or \
+            (job["kind"] == "REQ_ALERT" and not await _alert_wanted(payload)):
         await db.pool.execute("UPDATE call_jobs SET status = 'CANCELLED', updated_at = now() WHERE id = $1::uuid",
                               job["id"])
         return
@@ -159,6 +170,14 @@ async def _dispatch(job: dict) -> None:
                               "WHERE id = $1::uuid", job["id"])
         return
     provider = base.get_provider(phone)
+    if job["kind"] == "REQ_ALERT":      # never at the cost of an offer call: half the day's budget, and real lines only if asked for
+        why = "BUDGET" if int(await cache.redis.get(budget) or 0) > settings.daily_call_budget // 2 else \
+              "ALERTS_OFF" if getattr(provider, "name", "") == "exotel" and not settings.req_alerts else None
+        if why:
+            await cache.redis.decr(budget)
+            await db.pool.execute("UPDATE call_jobs SET status = 'CANCELLED', last_error = $2, updated_at = now() WHERE id = $1::uuid",
+                                  job["id"], why)
+            return
     if getattr(provider, "name", "") == "exotel" and phone[-10:].startswith("980000"):
         # the seeded demo farmers (+91 98000000xx) and agents are made-up numbers that may belong to real people:
         # the real network never dials them, whatever TEAM_PHONES says

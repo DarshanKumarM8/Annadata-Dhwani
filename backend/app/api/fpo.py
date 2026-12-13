@@ -8,6 +8,7 @@ import asyncio
 import csv
 import io
 import uuid
+from datetime import date
 from decimal import Decimal
 
 import asyncpg
@@ -190,6 +191,44 @@ async def stock(m: dict = Depends(manager)):
         WHERE cp.fpo_id = $1::uuid AND l.status IN ('PENDING_CONFIRM','ACTIVE','ACCEPTED')
         GROUP BY 1, 2, 3 ORDER BY 1, 2, 3""", m["fpo"])
     return {"stock": [{**dict(r), "qty": float(r["qty"])} for r in rows]}
+
+
+# ---------------------------------------------------------------- the keypad crop menu
+
+async def _menu_rows(fpo: str, month: int) -> list[str]:
+    rows = await db.pool.fetch("SELECT crop_code FROM fpo_crop_menu WHERE fpo_id = $1::uuid AND month = $2 ORDER BY rank", fpo, month)
+    return [r["crop_code"] for r in rows]
+
+
+@router.get("/fpo/crop-menu")
+async def crop_menu(month: int = 0, m: dict = Depends(manager)):
+    """This FPO's list for a month (0 = every month), with the automatic district ranking shown beside it."""
+    if not 0 <= month <= 12:
+        raise ApiError(422, "INVALID", message="Choose a month.")
+    auto = await db.pool.fetch("SELECT crop_code FROM crop_calendar WHERE district_code = $1 AND month = $2 ORDER BY rank, crop_code",
+                               m["district"], month or date.today().month)
+    crops = await db.pool.fetch("SELECT code, name_en AS name FROM crops ORDER BY name_en")
+    return {"month": month, "crops": await _menu_rows(m["fpo"], month), "automatic": [r["crop_code"] for r in auto][:10],
+            "all": [dict(r) for r in crops]}
+
+
+@router.put("/fpo/crop-menu")
+async def set_crop_menu(body: dict, m: dict = Depends(manager)):
+    """Set the order members hear on the phone. An empty list goes back to the automatic one."""
+    month, crops = body.get("month"), body.get("crops")
+    if type(month) is not int or not 0 <= month <= 12 or not isinstance(crops, list) or not all(isinstance(c, str) for c in crops):
+        raise ApiError(422, "INVALID", message="Choose a month and a list of crops.")
+    if crops and not 3 <= len(crops) <= 10 or len(set(crops)) != len(crops):
+        raise ApiError(422, "INVALID", message="Choose 3 to 10 different crops, or none for the automatic list.")
+    if crops and await db.pool.fetchval("SELECT count(*) FROM crops WHERE code = ANY($1::text[])", crops) != len(crops):
+        raise ApiError(422, "INVALID", message="Unknown crop.")
+    before = await _menu_rows(m["fpo"], month)
+    async with db.pool.acquire() as conn, conn.transaction():
+        await conn.execute("DELETE FROM fpo_crop_menu WHERE fpo_id = $1::uuid AND month = $2", m["fpo"], month)
+        await conn.executemany("INSERT INTO fpo_crop_menu (fpo_id, month, crop_code, rank) VALUES ($1::uuid, $2, $3, $4)",
+                               [(m["fpo"], month, c, i) for i, c in enumerate(crops, start=1)])
+        await audit.log(conn, m, "fpo.crop_menu", "fpo", m["fpo"], {"month": month, "crops": before}, {"month": month, "crops": crops})
+    return {"month": month, "crops": crops}
 
 
 @router.get("/fpo/demand")

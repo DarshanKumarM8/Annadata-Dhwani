@@ -263,7 +263,74 @@ function Reports() {
   );
 }
 
-const TABS = ["Stock", "Members", "Points and agents", "Settlement", "Buyer demand", "Reports"] as const;
+const MONTHS = ["Every month", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** The crops this FPO's members hear on the keypad, in order. */
+function CropMenu() {
+  const [month, setMonth] = useState(0);
+  const [data, setData] = useState<{ crops: string[]; automatic: string[]; all: { code: string; name: string }[] } | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    setData(null);
+    api.get(`/api/fpo/crop-menu?month=${month}`)
+      .then((d: any) => { if (live) { setData(d); setPicked(d.crops); } })
+      .catch((e) => { if (live) setNote({ ok: false, text: errText(e) }); });
+    return () => { live = false; };
+  }, [month]);
+
+  const name = (code: string) => data?.all.find((c) => c.code === code)?.name ?? code;
+  const move = (i: number) => setPicked((p) => p.map((c, k) => (k === i - 1 ? p[i] : k === i ? p[i - 1] : c)));
+
+  async function save(crops: string[]) {
+    try {
+      await api.put("/api/fpo/crop-menu", { month, crops });
+      setPicked(crops);
+      setNote({ ok: true, text: crops.length ? "Saved. Members hear this list on their next call." : "Back to the automatic list." });
+    } catch (e) {
+      setNote({ ok: false, text: errText(e) });
+    }
+  }
+
+  return (
+    <section className="max-w-lg space-y-3">
+      <p className="text-sm text-stone-600">Members hear these crops in this order, three at a time. A farmer's own recent crops still come first.</p>
+      <select aria-label="Month" className={input} value={month} onChange={(e) => { setMonth(Number(e.target.value)); setNote(null); }}>
+        {MONTHS.map((m, i) => <option key={m} value={i}>{m}</option>)}
+      </select>
+      {data && (
+        <>
+          {picked.length === 0 && <p className="text-sm text-stone-500">No list of your own. Automatic for your district: {data.automatic.map(name).join(", ") || "all crops"}.</p>}
+          <ol className="space-y-1">
+            {picked.map((c, i) => (
+              <li key={c} className="flex items-center gap-2 rounded-lg border border-stone-200 bg-white p-2 text-sm">
+                <span className="w-5 text-stone-400">{i + 1}</span>
+                <span className="flex-1">{name(c)}</span>
+                <button type="button" className={btn2} disabled={i === 0} onClick={() => move(i)}>Up</button>
+                <button type="button" className={btn2} onClick={() => setPicked(picked.filter((x) => x !== c))}>Remove</button>
+              </li>
+            ))}
+          </ol>
+          <select aria-label="Add a crop" className={input} value="" disabled={picked.length >= 10}
+            onChange={(e) => e.target.value && setPicked([...picked, e.target.value])}>
+            <option value="">Add a crop…</option>
+            {data.all.filter((c) => !picked.includes(c.code)).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+          </select>
+          <div className="flex gap-2">
+            <button type="button" className={btn} disabled={picked.length < 3} onClick={() => save(picked)}>Save list</button>
+            <button type="button" className={btn2} onClick={() => save([])}>Use the automatic list</button>
+          </div>
+          {picked.length > 0 && picked.length < 3 && <p className="text-xs text-stone-500">Add at least three crops.</p>}
+        </>
+      )}
+      {note && <p className={`text-sm ${note.ok ? "text-green-800" : "text-red-700"}`}>{note.text}</p>}
+    </section>
+  );
+}
+
+const TABS = ["Stock", "Members", "Points and agents", "Settlement", "Buyer demand", "Crop menu", "Reports"] as const;
 
 export default function Fpo() {
   const [me, setMe] = useState<any>(null);
@@ -297,6 +364,7 @@ export default function Fpo() {
       {tab === "Points and agents" && <Places />}
       {tab === "Settlement" && <Settlement payee={me.payee_details} onPayee={check} />}
       {tab === "Buyer demand" && <Demand />}
+      {tab === "Crop menu" && <CropMenu />}
       {tab === "Reports" && <Reports />}
     </div>
   );

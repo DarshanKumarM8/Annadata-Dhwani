@@ -374,7 +374,15 @@ async def scenario(browser) -> None:
                           ("Settlement", "Where buyers pay your FPO"), ("Buyer demand", "No buyer has posted"), ("Reports", "No completed pickups")):
             await boss.get_by_role("button", name=tab, exact=True).click()
             await expect(boss.get_by_text(sees).first).to_be_visible()
-        return "admin created a manager; the manager signed in and opened all six tabs"
+        await boss.get_by_role("button", name="Crop menu", exact=True).click()
+        for code in ("maize", "tur", "ragi"):
+            await boss.get_by_label("Add a crop").select_option(code)
+        await boss.get_by_role("button", name="Save list").click()
+        await expect(boss.get_by_text("Members hear this list").first).to_be_visible()
+        assert await db.fetchval("SELECT count(*) FROM fpo_crop_menu") == 3
+        await boss.get_by_role("button", name="Use the automatic list").click()    # later steps expect the usual menu
+        await expect(boss.get_by_text("Back to the automatic list").first).to_be_visible()
+        return "admin created a manager; the manager signed in and opened the tabs, and saved a crop menu"
 
     await step("FPO manager screen", fpo_manager, boss)
 

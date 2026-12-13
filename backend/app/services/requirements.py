@@ -18,6 +18,7 @@ from . import bidding
 log = logging.getLogger("requirements")
 MAX_OPEN = 20
 MAX_DAYS = 180
+MAX_ALERTS = 20          # farmers called about one requirement; one alert call per farmer per week, one attempt
 
 # qty bought = deals from its bids; qty promised = its bids still LEADING or CONFIRMING (not yet a deal)
 _COUNTS = """
@@ -81,6 +82,7 @@ async def create(pool, buyer_id: str, body: dict) -> dict:
                                      districts, note) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8) RETURNING id""",
                                   buyer_id, crop, qty, grade, price, need_by, districts, note)
     await match_all(pool)                                 # a cluster already open for bidding may match at once
+    await alert_farmers(pool, str(rid))
     return await get(pool, str(rid), show_buyer=False)
 
 
@@ -124,6 +126,40 @@ async def for_farmer(pool, district: str | None, crop: str | None = None, limit:
     rows = [r for r in await open_list(pool, district=district, crop=crop) if r["remaining_qtl"] >= 1]
     return [{"crop": r["crop"], "qty": int(r["remaining_qtl"]), "price": int(r["price_per_qtl"]), "days": max(1, r["days_left"])}
             for r in rows[:limit]]
+
+
+# ---------------------------------------------------------------- alert calls
+
+async def alert_farmers(pool, rid: str) -> int:
+    """Queue one call each to farmers who listed this crop before, are in the asked districts and have none listed now."""
+    r = await pool.execute("""
+        INSERT INTO call_jobs (phone, farmer_id, kind, payload, dedupe_key, max_attempts)
+        SELECT f.phone, f.id, 'REQ_ALERT', jsonb_build_object('requirement_id', $1::text), 'req:' || $1::text || ':' || f.id, 1
+        FROM farmers f JOIN buyer_requirements r ON r.id = $1::uuid
+        WHERE f.status = 'ACTIVE' AND f.consent_at IS NOT NULL AND NOT f.alerts_off
+          AND (cardinality(r.districts) = 0 OR f.district_code = ANY(r.districts))
+          AND EXISTS (SELECT 1 FROM listings l WHERE l.farmer_id = f.id AND l.crop_code = r.crop_code)
+          AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.farmer_id = f.id AND l.crop_code = r.crop_code
+                          AND l.status IN ('PENDING_CONFIRM','ACTIVE','ACCEPTED'))
+          AND NOT EXISTS (SELECT 1 FROM call_jobs j WHERE j.farmer_id = f.id AND j.kind = 'REQ_ALERT'
+                          AND j.created_at > now() - interval '7 days')
+        ORDER BY f.id LIMIT $2
+        ON CONFLICT (dedupe_key) DO NOTHING""", rid, MAX_ALERTS)
+    return int(r.split()[-1])
+
+
+async def alert_for(pool, rid: str, phone: str) -> dict | None:
+    """What the alert call says, or None once the requirement needs nothing more."""
+    f = await pool.fetchrow("""SELECT id::text, lang, district_code FROM farmers
+                               WHERE phone = $1 AND status = 'ACTIVE' AND NOT alerts_off""", phone)
+    r = await pool.fetchrow(_SELECT + " WHERE r.id = $1::uuid AND r.status = 'OPEN' AND r.need_by >= current_date", rid)
+    if not f or not r:
+        return None
+    v = _view(r, False)
+    if v["remaining_qtl"] < 1:
+        return None
+    return {"farmer_id": f["id"], "lang": f["lang"], "district_code": f["district_code"], "crop": v["crop"],
+            "qty": int(v["remaining_qtl"]), "price": int(v["price_per_qtl"]), "days": max(1, v["days_left"])}
 
 
 # ---------------------------------------------------------------- standing bids

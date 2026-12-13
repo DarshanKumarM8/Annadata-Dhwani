@@ -29,6 +29,7 @@ class Settings:
     provider: str = os.getenv("TELEPHONY_PROVIDER", "sim")
     public_base_url: str = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000")
     demo_mode: bool = os.getenv("DEMO_MODE", "1") == "1"
+    req_alerts: bool = os.getenv("REQ_ALERTS", "0") == "1"      # buyer-requirement alert calls on a real phone line (they cost money)
     # simulator timing (spec C6: ring after 1-3 s; hangup follows the last prompt)
     sim_ring_min: float = float(os.getenv("SIM_RING_MIN", "1"))
     sim_ring_max: float = float(os.getenv("SIM_RING_MAX", "3"))

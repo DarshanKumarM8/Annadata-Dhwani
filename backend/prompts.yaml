@@ -947,3 +947,21 @@ crop_noted:
   kn: ನಿಮ್ಮ ಬೆಳೆ ಪಟ್ಟಿಯಲ್ಲಿ ಇಲ್ಲ ಎಂದು ದಾಖಲಿಸಿದ್ದೇವೆ.
   hi: हमने दर्ज कर लिया है कि आपकी फसल सूची में नहीं है।
   reviewed: false
+alert_intro:
+  en: A buyer is looking for a crop you have sold before.
+  kn: ನೀವು ಮೊದಲು ಮಾರಿದ ಬೆಳೆಯನ್ನು ಖರೀದಿದಾರರೊಬ್ಬರು ಹುಡುಕುತ್ತಿದ್ದಾರೆ.
+  hi: आपने पहले जो फसल बेची थी, एक खरीदार उसे ढूंढ रहे हैं।
+  reviewed: false
+alert_keys:
+  en: If you have this crop to sell, press one. If not, press two. To stop these calls, press
+    zero.
+  kn: ಈ ಬೆಳೆ ಮಾರಲು ಇದ್ದರೆ ಒಂದನ್ನು ಒತ್ತಿ. ಇಲ್ಲದಿದ್ದರೆ ಎರಡನ್ನು ಒತ್ತಿ. ಈ ಕರೆಗಳನ್ನು ನಿಲ್ಲಿಸಲು ಸೊನ್ನೆ
+    ಒತ್ತಿ.
+  hi: अगर आपके पास यह फसल बेचने के लिए है तो एक दबाएं। नहीं है तो दो दबाएं। ये कॉल बंद करने
+    के लिए शून्य दबाएं।
+  reviewed: false
+alert_stopped:
+  en: We will not call you about buyers again. Goodbye.
+  kn: ಖರೀದಿದಾರರ ಬಗ್ಗೆ ಮತ್ತೆ ಕರೆ ಮಾಡುವುದಿಲ್ಲ. ನಮಸ್ಕಾರ.
+  hi: हम खरीदारों के बारे में आपको दोबारा कॉल नहीं करेंगे। नमस्ते।
+  reviewed: false

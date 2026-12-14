@@ -311,6 +311,10 @@ async def scenario(browser) -> None:
             ag = await token("/api/auth/agent/login", {"phone": "+919800000101", "pin": PIN})
             r = await c.post("/api/agent/storage", headers=ag, json={"listing_id": lot})
             assert r.status_code < 300, f"storage: {r.status_code} {r.text}"
+            # a loan needs a price from the last week, and the offline samples are older: enter one as an admin would
+            r = await c.post("/api/admin/prices/manual", headers=a, json={"district_code": "KA-MANDYA", "crop_code": "ragi",
+                             "market": "Mandya", "modal_price": 3565, "source_note": "browser test price"})
+            assert r.status_code < 300, f"price: {r.status_code} {r.text}"
 
         if not await step("a lot is booked into storage", stored_lot):
             return

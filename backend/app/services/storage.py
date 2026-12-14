@@ -103,7 +103,7 @@ JOIN warehouses w ON w.id = s.warehouse_id
 LEFT JOIN LATERAL (SELECT photo_path, captured_at FROM verifications WHERE cluster_id = cl.id ORDER BY created_at DESC LIMIT 1) v ON true
 LEFT JOIN LATERAL (SELECT * FROM loans WHERE storage_lot_id = s.id ORDER BY offered_at DESC LIMIT 1) ln ON true
 LEFT JOIN LATERAL (SELECT modal_price, as_of FROM price_floors WHERE district_code = cp.district_code AND crop_code = cl.crop_code
-                   ORDER BY as_of DESC LIMIT 1) pf ON true
+                   AND COALESCE(price_date, as_of) >= CURRENT_DATE - 7 ORDER BY as_of DESC LIMIT 1) pf ON true
 """
 
 

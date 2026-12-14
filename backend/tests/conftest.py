@@ -29,3 +29,16 @@ def _fresh_login_counters():
         r.close()
     except Exception:
         pass                                             # no Valkey: the database tests are skipped anyway
+
+
+@pytest.fixture
+def sample_day(monkeypatch):
+    """Run as if today were the last day in the saved Agmarknet samples, so they count as current prices."""
+    import importlib
+    from datetime import date
+    for name in ("app.services.pricing", "scripts.ingest_prices", "ingest_prices", "pricing"):
+        try:
+            mod = importlib.import_module(name)
+        except ImportError:
+            continue
+        monkeypatch.setattr(mod, "today_ist", lambda: date(2026, 11, 13))

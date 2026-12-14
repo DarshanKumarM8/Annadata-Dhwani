@@ -51,7 +51,7 @@ async def detail(http, h, cid):
     return r.json()
 
 
-async def test_every_cluster_has_a_reference_price_and_it_survives_a_redis_flush(env):
+async def test_every_cluster_has_a_reference_price_and_it_survives_a_redis_flush(env, sample_day):
     pool, http, h = env
     ids = await clusters_of_every_crop(pool)
     assert await pricing.refresh(pool, cache.redis) == 3                     # the saved Agmarknet samples: one floor per crop

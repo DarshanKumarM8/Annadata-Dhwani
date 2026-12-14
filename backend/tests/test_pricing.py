@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from datetime import date, timedelta
+from unittest.mock import AsyncMock
 from pathlib import Path
 import sys
 
@@ -142,7 +143,7 @@ async def test_get_floor_from_redis_cache():
         "modal_price": 3500.0,
         "afpp": 3370,
         "basis": "DISTRICT_FRESH",
-        "price_date": "2026-11-12",
+        "price_date": today_ist().isoformat(),
     }
     fake_redis = FakeRedis({"floor:KA-MANDYA:ragi": json.dumps(cached_data)})
     # Pool is None, meaning DB is not even contacted
@@ -210,3 +211,13 @@ async def test_get_floor_never_raises_on_errors():
 
     result = await get_floor(BrokenPool(), BrokenRedis(), "KA-MANDYA", "ragi")
     assert result is None
+
+
+@pytest.mark.asyncio
+async def test_get_floor_ignores_a_price_older_than_a_week():
+    old = {"modal_price": 3550.0, "afpp": 3410, "basis": "STATE_7D", "price_date": (today_ist() - timedelta(days=30)).isoformat()}
+    redis = AsyncMock()
+    redis.get.return_value = json.dumps(old)
+    assert await get_floor(None, redis, "KA-MANDYA", "ragi") is None
+    redis.get.return_value = json.dumps({**old, "price_date": (today_ist() - timedelta(days=7)).isoformat()})
+    assert (await get_floor(None, redis, "KA-MANDYA", "ragi"))["afpp"] == 3410

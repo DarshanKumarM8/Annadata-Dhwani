@@ -251,3 +251,12 @@ async def test_ingest_prices_from_fixtures_duplicate_safe(monkeypatch):
     await ingest_prices(pool=pool, rds=redis, fixtures_dir=fixtures_dir)
     count_after = len(pool.state.get("mandi_prices", []))
     assert count_before == count_after, "Duplicate records were inserted on second ingestion run"
+
+
+@pytest.mark.asyncio
+async def test_month_old_records_are_not_passed_off_as_this_weeks_price(monkeypatch):
+    import ingest_prices as mod
+    monkeypatch.setattr(mod, "today_ist", lambda: date(2026, 12, 13))   # a month after the fixtures' last arrival date
+    fixtures_dir = str(Path(__file__).resolve().parents[2] / "contracts" / "fixtures")
+    results = await ingest_prices(pool=MockPool(), rds=None, fixtures_dir=fixtures_dir)
+    assert results and "STATE_7D" not in {r["basis"] for r in results}      # no month-old state price

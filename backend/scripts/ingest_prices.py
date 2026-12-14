@@ -269,11 +269,17 @@ async def ingest_prices(
                     }
                 )
 
-            state_modals: list[float] = [
-                m
-                for r in all_records
-                if (m := _safe_float(r.get("modal_price"))) is not None
-            ]
+            # only the last 7 days count: an older record must not be passed off as this week's state price
+            state_recent: list[tuple[date, float]] = []
+            for r in all_records:
+                m = _safe_float(r.get("modal_price"))
+                try:
+                    pd = _parse_date(str(r["arrival_date"]))
+                except (KeyError, ValueError):
+                    continue
+                if m is not None and pd >= today - timedelta(days=7):
+                    state_recent.append((pd, m))
+            state_modals = [m for _, m in state_recent]
 
             # Upsert into mandi_prices
             async with pool.acquire() as conn:
@@ -359,13 +365,7 @@ async def ingest_prices(
             if basis is None and state_modals:
                 floor_modal = median(state_modals)
                 basis = "STATE_7D"
-                state_dates: list[date] = []
-                for r in all_records:
-                    try:
-                        state_dates.append(_parse_date(str(r["arrival_date"])))
-                    except (KeyError, ValueError):
-                        pass
-                price_date_used = max(state_dates) if state_dates else today
+                price_date_used = max(pd for pd, _ in state_recent)
 
             if basis is None or floor_modal is None or price_date_used is None:
                 logger.info("No floor data for %s / %s", dc, cc)

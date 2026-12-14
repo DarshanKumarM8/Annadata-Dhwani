@@ -131,8 +131,8 @@ async def advise(pool, *, crop: str, collection_point_id=None, farmer_id=None, u
         rows = await conn.fetch("""SELECT price_date, market, modal_price FROM mandi_prices
                                    WHERE district_code = $1 AND crop_code = $2 AND price_date >= $3 ORDER BY price_date""",
                                 dc, crop, today - timedelta(days=90))
-        if not rows:
-            return None
+        if not rows or not pricing.is_current(rows[-1]["price_date"]):
+            return None                       # no advice from old prices: the newest one must be from the last week
         basis = await conn.fetchval("""SELECT basis FROM price_floors WHERE district_code = $1 AND crop_code = $2
                                        ORDER BY as_of DESC LIMIT 1""", dc, crop) or "DISTRICT_7D"
         mandis = await conn.fetch("SELECT name, district_code, lat, lon FROM mandis WHERE lat IS NOT NULL")

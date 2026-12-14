@@ -42,13 +42,32 @@ def filter_outliers(modals: list[float]) -> list[float]:
     return [m for m in modals if abs(m - med) / med <= 0.4]
 
 
-async def get_floor(
+MAX_PRICE_AGE_DAYS = 7     # a mandi price older than this is history: it is never spoken or used as today's floor
+
+
+def is_current(price_date) -> bool:
+    if isinstance(price_date, str):
+        price_date = date.fromisoformat(price_date)
+    return price_date >= today_ist() - timedelta(days=MAX_PRICE_AGE_DAYS)
+
+
+async def get_floor(pool, redis, district_code: str, crop_code: str) -> dict | None:
+    """The AFPP price floor, or None when there is none or the mandi price behind it is too old."""
+    floor = await _stored_floor(pool, redis, district_code, crop_code)
+    try:
+        return floor if floor and is_current(floor["price_date"]) else None
+    except (KeyError, TypeError, ValueError):
+        logger.warning("floor for %s/%s has no readable price date", district_code, crop_code)
+        return None
+
+
+async def _stored_floor(
     pool,
     redis,
     district_code: str,
     crop_code: str,
 ) -> dict | None:
-    """Look up the current AFPP price floor.
+    """Look up the newest stored floor, however old its price is.
 
     Lookup order
     ------------

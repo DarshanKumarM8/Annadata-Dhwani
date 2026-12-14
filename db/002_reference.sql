@@ -61,6 +61,14 @@ CROSS JOIN (VALUES ('ragi', 1), ('paddy_common', 2), ('maize', 3), ('tur', 4), (
                    ('green_gram', 7), ('black_gram', 8), ('sunflower', 9), ('horse_gram', 10)) AS c(crop, rank)
 ON CONFLICT DO NOTHING;
 
+-- 3c. Mandya's hand order (migration 017 does the same on databases that already exist)
+UPDATE crop_calendar c
+   SET rank = v.rank, updated_at = now(),
+       source_note = 'seed: hand order from the NABARD and ICAR-CRIDA district crop lists, not arrival data'
+  FROM (VALUES ('horse_gram', 4), ('tur', 5), ('groundnut', 6), ('jowar', 7), ('green_gram', 8), ('black_gram', 9),
+               ('sunflower', 10)) AS v(crop, rank)
+ WHERE c.district_code = 'KA-MANDYA' AND c.crop_code = v.crop AND (c.source_note IS NULL OR c.source_note LIKE 'seed:%');
+
 -- 4. Deduction Rules
 INSERT INTO deduction_rules (district_code, transport_per_qtl, handling_per_qtl, pct_deduction, source_note)
 VALUES
